@@ -16,6 +16,7 @@
 #include "debug_tools.h"
 #include "game_cvars.h"
 #include "mouse/mouse_look.h"
+#include "render/engine/engine.h"
 #include "utils.h"
 
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
@@ -48,6 +49,7 @@ public:
                     backend);
       }
     }
+    ge::engine::ConfigureRenderer();
   }
 
   void OnPostSetup() override
@@ -69,6 +71,11 @@ public:
     }
   }
 
+  void OnPostLoadXexImage() override
+  {
+    ge::engine::Initialize();
+  }
+
   void OnCreateDialogs(rex::ui::ImGuiDrawer *drawer) override
   {
     // Window exists from this point on. Native mouse look (ge_mouse_look) only
@@ -79,6 +86,15 @@ public:
 
   void OnShutdown() override
   {
+    ge::engine::Shutdown();
+#ifdef REXGLUE_ENABLE_PERF_COUNTERS
+    rex::perf::FlushCsv();
+#endif
+  }
+
+  void OnPreTerminateTitle() override
+  {
+    ge::engine::Shutdown();
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
     rex::perf::FlushCsv();
 #endif

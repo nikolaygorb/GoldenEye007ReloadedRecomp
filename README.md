@@ -15,16 +15,15 @@ is translated into C++ and compiled. There is no emulator.
 
 ## Status
 
-- Boots to the main menu with video, audio and controller input.
-- Single player works: training and the first mission load and play.
+- Fully playable.
 - Online multiplayer is not implemented.
 - Local split-screen: the runtime can sign in a second player on a second
   gamepad (enabled in `hardware.toml`, see [`settings/split-screen.md`](settings/split-screen.md)).
-- Optional patches from xenia-canary: no lens flares, 16x anisotropic
-  filtering.
 - Two renderers (`gpu_plugin` in `hardware.toml`): `xenos`, the Xenos GPU
   emulation, and `native` (experimental, Vulkan only), which draws the game's
   commands directly with the host API. The checked-in config uses `native`.
+- Native scene integration supplies camera, depth and object motion for
+  FSR/XeSS/DLSS super resolution and FSR 3/DLSS frame generation.
 - A launcher (`goldeneye007reloadedrecomp_launcher.exe`) to pick the main
   settings and start the game.
 
@@ -42,6 +41,11 @@ Check that your dump is the expected retail release:
 | Media ID | `40583A82` |
 | Module hash | `065D6021C0BDD535` |
 | XEX timestamp | `4E88BBE7` (2011-10-02) |
+
+## Game data installation
+
+1. Verify your own legal copy of game by [ABGX360](https://github.com/BakasuraRCE/abgx360) with provided hashes.
+2. Extract the Xbox 360 ISO with [extract-xiso](https://github.com/XboxDev/extract-xiso/releases) `-x disk.iso`, then copy the contents into `assets/` (gitignored), so `default.xex` sits at `assets/default.xex` alongside the rest of the disc's files.
 
 ## Build
 
@@ -111,6 +115,15 @@ CLI flags and `REX_*` environment variables override them.
 All SDK rendering options are described in [`settings/faq.md`](settings/faq.md).
 
 ## Development notes
+
+Native scene diagnostics use [`scripts/capture_render_scene.ps1`](scripts/capture_render_scene.ps1).
+`-Build` selects an existing executable folder; the script never builds.
+Use `-Upscaler fsr3 -Upscale -Scale 2` for SR (`xess` and `dlss` also supported)
+and add `-FrameGeneration -FgProvider fsr3` for FG (`dlss` also supported).
+For captures, change `ge_engine_capture_request`
+from 0 to 1 in F4, then close F4. Reports go to `out/engine-scene/<run>`;
+`-NoImages` keeps reports without GPU image readback. Keep the executable,
+native plugin and runtime from the same SDK build (scene protocol 5).
 
 - Set `dev_debug_runtime = true` to stub every unknown function and log
   missing ones to `logs/stub_sweep.txt` and `logs/missed_functions.txt`.

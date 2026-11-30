@@ -1,6 +1,11 @@
 # Code patches as [[midasm_hook]]s. The hooks run before the instruction at `address`
 # (after it with after_instruction = true).
 
+[[midasm_hook]]
+address = 0x820D0904
+name = "GePhysicsElapsed"
+registers = ["f31"]
+
 # ─────────────────────────────────────────────────────────────
 # xenia-canary game patches (src/game_patches.cpp)
 # ─────────────────────────────────────────────────────────────
@@ -24,6 +29,12 @@ address = 0x826139F4
 name = "AnisotropicFilteringR5Hook"
 registers = ["r5"]
 after_instruction = true
+
+[[midasm_hook]]
+address = 0x820D9A30
+name = "SkipIntroMoviesHook"
+registers = ["r27"]
+jump_address_on_true = 0x820D9AD8
 
 # ─────────────────────────────────────────────────────────────
 # Native mouse look (src/mouse/mouse_look_hook.cpp). All are in sub_821FDB18, the

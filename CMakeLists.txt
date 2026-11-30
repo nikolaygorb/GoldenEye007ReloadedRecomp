@@ -34,9 +34,13 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/main.cpp
     src/game_patches.cpp
     src/game_cvars.cpp
+    src/physics_timing.cpp
     src/mouse/mouse_look.cpp
     src/mouse/mouse_look_hook.cpp
     src/render/gpu_wait_hook.cpp
+    src/render/engine/engine.cpp
+    src/render/engine/scene_probe.cpp
+    src/render/engine/render_hooks.cpp
     src/render/native_memory_hook.cpp)
 
 if(WIN32)
@@ -52,6 +56,15 @@ else()
 endif()
 
 rexglue_setup_target(goldeneye007reloadedrecomp GPU_PLUGINS xenos native)
+
+# Stage updated plugin/runtime DLLs even when the executable did not relink.
+add_custom_target(ge_stage_runtime
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:rexruntime> $<TARGET_FILE:rexgpu-native> $<TARGET_FILE:rexgpu-xenos>
+            $<TARGET_FILE_DIR:goldeneye007reloadedrecomp>
+    DEPENDS rexruntime rexgpu-native rexgpu-xenos
+    VERBATIM)
+add_dependencies(goldeneye007reloadedrecomp ge_stage_runtime)
 
 rexglue_add_launcher(goldeneye007reloadedrecomp ICON_RC src/goldeneye007reloadedrecomp.rc)
 

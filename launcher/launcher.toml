@@ -6,6 +6,9 @@
 name = "GoldenEye 007: Reloaded"
 required_files = ["assets/Default.xex"]
 
+[common]
+enable = ["native_temporal_upscaler", "native_scene_upscale", "native_fsr_sharpness", "native_frame_generation"]
+
 [theme]
 bg = "#0E0E10"
 bg2 = "#060607"
@@ -55,24 +58,25 @@ shadow = { color = "#4A3008", x = 0, y = 1 }
 
 [[row]]
 page = "Game"
-key = "disable_lens_flares"
+key = "skip_intro_movies"
 kind = "toggle"
-invert = true
-label = "Lens flares"
+label = "Skip intro movies"
 default = false
-help = "Off removes the sun and light flares."
-
-[[row]]
-page = "Game"
-key = "anisotropic_filtering_16x"
-kind = "toggle"
-label = "Game's 16× filtering"
-default = false
-help = "Sets 16× anisotropic filtering in the game's own samplers (on top of Graphics > Texture filtering)."
+help = "Starts at the title screen without the Activision, Eurocom and MGM logos."
 
 #------------------------------------------------------------------------------
 # Controls
 #------------------------------------------------------------------------------
+
+[[row]]
+page = "Controls"
+key = "bind_settings"
+file = "mapping"
+kind = "keybind"
+label = "Setting menu"
+default = "F4"
+disabled = true
+help = "Open the settings menu while playing. This binding cannot be changed in the launcher."
 
 [[row]]
 page = "Controls"

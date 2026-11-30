@@ -15,6 +15,8 @@ namespace
 {
   // Max anisotropy level forced at both sampler setup sites (0x10 = 16x).
   constexpr int64_t kMaxAnisotropy = 16;
+  // XGameflowMode_Boot's callback for its logo movies (Activision, Eurocom, MGM).
+  constexpr uint32_t kBootMoviesDoneCallback = 0x820DB748;
 } // namespace
 
 // 8248CB40: beq cr6,0x8248d8f8 -> b 0x8248d8f8 (skips the lens flare draw)
@@ -39,4 +41,9 @@ void AnisotropicFilteringR5Hook(PPCRegister &r5)
   {
     r5.s64 = kMaxAnisotropy;
   }
+}
+
+bool SkipIntroMoviesHook(PPCRegister &r27)
+{
+  return REXCVAR_GET(skip_intro_movies) && r27.u32 == kBootMoviesDoneCallback;
 }

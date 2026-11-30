@@ -10,6 +10,9 @@ REXCVAR_DEFINE_BOOL(disable_lens_flares, false, "Graphics",
 REXCVAR_DEFINE_BOOL(anisotropic_filtering_16x, false, "Graphics",
                     "Force 16x anisotropic texture filtering");
 
+REXCVAR_DEFINE_BOOL(skip_intro_movies, false, "Game",
+                    "Skip the Activision / Eurocom / MGM logo movies at startup");
+
 REXCVAR_DEFINE_INT32(gpu_wait_mode, 1, "Performance",
                      "Pause between polls while the game waits for free command-buffer space: "
                      "0 = busy spin (original), 1 = yield the core, 2 = sleep 200us")

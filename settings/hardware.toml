@@ -16,10 +16,10 @@ gpu_plugin = "native"
 graphics_backend = "vulkan"
 vsync = true
 resolution_scale = 2
-present_effect = "fsr"
+present_effect = "bilinear"
 present_fsr_sharpness_reduction = 0.3
 present_dither = true
-swap_post_effect = "smaa"
+swap_post_effect = "none"
 async_shader_compilation = true
 native_2x_msaa = false
 anisotropic_override = 5
@@ -27,8 +27,12 @@ present_fsr_quality_mode = "auto"
 present_fsr_max_upsampling_passes = 1
 present_cas_additional_sharpness = 0.2
 
-# native render option
-#native_resolution_scale = 2.25
+native_resolution_scale = 2
+native_defer_full_resolve_loads = true
+native_temporal_upscaler = "off"
+native_scene_upscale = false
+native_fsr_sharpness = 0.5
+native_frame_generation = "off"
 
 clear_memory_page_state = true
 readback_memexport = true
@@ -79,12 +83,13 @@ d3d11_debug = false
 headless = false
 
 # trace, debug, info, warn, error, critical
-log_level = "error"
+log_level = "info"
 
 # Perf CSV log path (per-frame metrics). Empty = disabled.
 # Only works when REXGLUE_ENABLE_PERF_COUNTERS is defined (non-Release).
 #perf_log_csv = "benchmark.csv"
 #frame_stats_interval = 5
+#thread_sampler_delay = 30
 
 # Render thread wait for the GPU:
 # 0 = busy spin (original), 1 = yield the core, 2 = sleep 200us
@@ -111,5 +116,6 @@ max_local_users = 2
 
 # Ported xenia-canary game-patches for GE007R retail (415608AF).
 # https://github.com/xenia-canary/game-patches/blob/main/patches/415608AF%20-%20GoldenEye%20007%20Reloaded.patch.toml
-disable_lens_flares = false
+disable_lens_flares = true
 anisotropic_filtering_16x = false
+skip_intro_movies = true
