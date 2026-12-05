@@ -80,8 +80,11 @@ public:
   {
     // Window exists from this point on. Native mouse look (ge_mouse_look) only
     // takes the mouse over while the look hooks in src/mouse/mouse_look_hook.cpp
-    // run; see src/mouse/mouse_look.h.
-    ge::mouse::MouseLook::Get().Attach(window(), drawer);
+    // run; see src/mouse/mouse_look.h. While an interactive overlay (F4
+    // Settings, console, achievements) is open the pointer is handed back so
+    // the overlay gets the mouse instead of the game.
+    ge::mouse::MouseLook::Get().Attach(window(), drawer, [this]
+                                       { return HasInteractiveOverlay(); });
   }
 
   void OnShutdown() override

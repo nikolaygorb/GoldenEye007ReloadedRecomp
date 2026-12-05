@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 REXCVAR_DEFINE_BOOL(ge_mouse_look, true, "Mouse",
                     "Native mouse look: mouse motion turns the camera directly (1:1, no dead "
@@ -72,7 +73,8 @@ namespace ge::mouse
     }
   }
 
-  void MouseLook::Attach(rex::ui::Window *window, rex::ui::ImGuiDrawer *imgui)
+  void MouseLook::Attach(rex::ui::Window *window, rex::ui::ImGuiDrawer *imgui,
+                         std::function<bool()> overlay_open)
   {
     if (!window)
     {
@@ -87,6 +89,7 @@ namespace ge::mouse
       window_ = window;
       ui_ = &window->app_context();
       imgui_ = imgui;
+      overlay_open_ = std::move(overlay_open);
       // Assumed focused until told otherwise, like the mnk driver does: the
       // window may not report its state yet and a focus event may never come.
       has_focus_ = true;
@@ -152,7 +155,7 @@ namespace ge::mouse
 
   bool MouseLook::OverlayWantsMouse() const
   {
-    return imgui_ && imgui_->GetIO().WantCaptureMouse;
+    return (overlay_open_ && overlay_open_()) || (imgui_ && imgui_->GetIO().WantCaptureMouse);
   }
 
   MouseLook::UiTask MouseLook::BeginEngageLocked()
