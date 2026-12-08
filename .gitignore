@@ -6,3 +6,4 @@ generated/*
 out/*
 tools
 *.log
+pgo

@@ -15,7 +15,9 @@
 
 #include "debug_tools.h"
 #include "game_cvars.h"
+#include "fov/fov.h"
 #include "mouse/mouse_look.h"
+#include "mod/third_person.h"
 #include "render/engine/engine.h"
 #include "utils.h"
 
@@ -78,6 +80,8 @@ public:
 
   void OnCreateDialogs(rex::ui::ImGuiDrawer *drawer) override
   {
+    ge::fov::Init(drawer);
+    ge::third_person::Init(window(), [this] { return HasInteractiveOverlay(); });
     // Window exists from this point on. Native mouse look (ge_mouse_look) only
     // takes the mouse over while the look hooks in src/mouse/mouse_look_hook.cpp
     // run; see src/mouse/mouse_look.h. While an interactive overlay (F4
@@ -87,8 +91,15 @@ public:
                                        { return HasInteractiveOverlay(); });
   }
 
+  bool HasAppOverlay() const override
+  {
+    return ge::fov::IsOpen();
+  }
+
   void OnShutdown() override
   {
+    ge::third_person::Shutdown();
+    ge::fov::Shutdown();
     ge::engine::Shutdown();
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
     rex::perf::FlushCsv();
@@ -97,6 +108,7 @@ public:
 
   void OnPreTerminateTitle() override
   {
+    ge::third_person::Reset();
     ge::engine::Shutdown();
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
     rex::perf::FlushCsv();

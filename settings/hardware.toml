@@ -119,3 +119,12 @@ max_local_users = 2
 disable_lens_flares = true
 anisotropic_filtering_16x = false
 skip_intro_movies = true
+ge_disable_ads_aim_assist = true
+ge_tp_enable = false
+ge_tp_auto_fp_aim = false
+
+ge_fov_scale = 1.0
+
+ge_tp_offset_x = 0.55
+ge_tp_offset_y = 0.2
+ge_tp_offset_z = -3.0

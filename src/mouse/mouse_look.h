@@ -3,9 +3,10 @@
 // The SDK's keyboard/mouse driver (mnk) turns the mouse into the right stick, which the game
 // then runs through its dead zone, response curve and speed cap. While the look hooks run,
 // MouseLook takes the mouse from mnk (rex::input::mnk::SetMouseLookActive(false)), locks the
-// pointer itself and hands the raw motion to the hooks as an angle. When the hooks stop
-// running (menus, cutscenes, vehicles) a watchdog gives the mouse back to mnk, so the
-// emulated stick takes over there.
+// pointer itself and hands the raw motion to the hooks as an angle. The free look in the
+// car sections and on ladders (src/mod/free_look.cpp) takes it the same way. When no
+// consumer runs (menus, cutscenes) a watchdog gives the mouse back to mnk, so the emulated
+// stick takes over there.
 #pragma once
 
 #include <rex/ui/window.h>

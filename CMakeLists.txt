@@ -12,9 +12,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Fix git symlinks on Windows (libmspack in SDK uses symlinks)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/fix_symlinks.cmake)
 
-# Apply local patches (thirdparty/patches) to the SDK submodule
-#include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/apply_sdk_patches.cmake)
-
 # CPU optimization presets
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_optimizations.cmake)
 
@@ -34,6 +31,11 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/main.cpp
     src/game_patches.cpp
     src/game_cvars.cpp
+    src/fov/fov_hook.cpp
+    src/fov/fov_settings.cpp
+    src/mod/third_person.cpp
+    src/mod/aim_assist.cpp
+    src/mod/free_look.cpp
     src/physics_timing.cpp
     src/mouse/mouse_look.cpp
     src/mouse/mouse_look_hook.cpp

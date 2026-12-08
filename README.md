@@ -110,6 +110,24 @@ crashes. Its page for this game (name, colours, wordmark, the Game and
 Controls rows) is [`launcher/launcher.toml`](launcher/launcher.toml); the
 format is described in the SDK's `docs/launcher.md`.
 
+## Mods
+
+Optional gameplay mods are available on the launcher's **Game** page:
+
+- **Field of view**: press **F6** to adjust the FOV from 75% to 220%.
+  100% is the original view, and weapon zoom still works normally.
+- **Third-person camera**: press **V** to switch views. The camera follows
+  behind Bond and moves closer near walls. By default, aiming not returns to
+  first person; enable **First person when aiming** to aim in first person
+  with not visible crosshair. Camera position can be adjusted in F4.
+- **Disable aim assist**: turn off automatic target snapping, attraction and
+  aim slowdown, both with and without aiming down sights. Works with mouse
+  and gamepad in either camera view.
+
+Press **F4** during gameplay to adjust settings and choose **Save to config**
+to keep your changes. Third-person mode is experimental, especially during
+scripted sequences and vehicle sections.
+
 ## Configuration
 
 All settings live in [`settings/`](settings/README.md) and are loaded at startup.

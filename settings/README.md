@@ -12,6 +12,27 @@ database and this README.
 | [`faq.md`](faq.md) | Every ReXGlue (SDK) rendering option. Copy of the SDK's `docs/graphics-options.md` |
 | [`texture-replacement.md`](texture-replacement.md), [`split-screen.md`](split-screen.md) | HD texture packs, local split-screen. Copies of the SDK's `docs/` pages of the same name |
 
+`ge_fov_scale` in `hardware.toml` controls the gameplay field of view: `1.0`
+is original, range `0.75`–`2.2`. **F6** opens the live slider; **F4 → Save to
+config** saves changes. The launcher exposes the same value on its Game page.
+`bind_fov_settings` can be rebound in F4 after the overlay binds are registered.
+
+`ge_disable_ads_aim_assist = true` disables automatic target snapping, locking,
+aim slowdown and attraction in both hip fire and ADS, including zoom transitions. It
+works with mouse and gamepad in both camera views. The default is `false`
+(the game's normal behavior). Toggle **Game -> Disable aim assist** in the
+launcher, or change it in F4 and use **Save to config**. The existing config key
+is retained for compatibility; it now disables assistance outside ADS too.
+
+**V** (`bind_third_person` in `mapping.toml`) toggles the experimental
+third-person camera. `ge_tp_enable = false` is the default in `hardware.toml`;
+the launcher exposes the toggle on Game and its key on Controls. With
+`ge_tp_auto_fp_aim = true`, aiming returns to first person; scoped weapons
+always aim in first person. The camera-local
+offsets `ge_tp_offset_x/y/z` default to `0.55 / 0.2 / -3.0` metres (right, up,
+forward; negative Z puts the camera behind Bond). Adjust these in F4 or
+`hardware.toml`. Details and testing limits: [`src/mod/README.md`](../src/mod/README.md).
+
 The SDK pages are copied as they are (only links to `graphics-options.md`
 point to `faq.md`, and links to `gpu-traces.md`, a developer page not copied
 here, are plain text). After a submodule update, copy them again from
@@ -164,8 +185,9 @@ Main keys. "Value" is what the checked-in file sets; where the compiled value us
 | `guide_button` | bool | `true` | Whether the controller Guide/PS button is routed to the guest. |
 | `mnk_mode` | bool | `true` | Enables keyboard-as-controller input, merged in alongside any physical gamepad (see below). |
 | `mnk_mouse` | bool | `true` | Routes mouse movement to the right stick when `mnk_mode` is on. Off means the right stick only comes from the `keybind_rstick_*` keys. |
-| `mnk_sensitivity` | double | `1.0` | Mouse sensitivity for the right stick, range `0.01`-`10.0`. With `ge_mouse_look` on it only applies where native mouse look doesn't run (menus, vehicles). |
+| `mnk_sensitivity` | double | `1.0` | Mouse sensitivity for the right stick, range `0.01`-`10.0`. With `ge_mouse_look` on it only applies where native mouse look doesn't run (menus, cutscenes). |
 | `ge_mouse_look` | bool | `true` | Native mouse look: on foot and on mounted guns the mouse turns the camera directly, skipping the game's stick dead zone, response curve and aim friction. Hooks in [`src/mouse/mouse_look_hook.cpp`](../src/mouse/mouse_look_hook.cpp). Needs `mnk_mode` and `mnk_mouse`. |
+| `ge_mouse_free_look` | bool | `true` | Free look: where the game turns Bond's head instead of his body (car sections, ladders), the mouse moves the head directly within the game's own limits, and it stays where it is left instead of drifting back to the centre. A gamepad stick keeps the game's behaviour. [`src/mod/free_look.cpp`](../src/mod/free_look.cpp). Needs `ge_mouse_look`. |
 | `ge_mouse_sensitivity` | double | `1.8` | Native mouse look: camera turn per mouse count = 0.022 deg x this. Range `0.01`-`100.0`, built-in default `2.0`. Independent of the in-game sensitivity option. |
 | `ge_mouse_invert_x` / `ge_mouse_invert_y` | bool | `false` | Invert native mouse look axes. The in-game Invert option doesn't apply to it. |
 | `ge_mouse_zoom_scaling` | bool | `true` | Scale native mouse look by `tan(fov/2) / tan(64deg/2)` while zoomed, so the picture moves under the mouse at the same rate. |

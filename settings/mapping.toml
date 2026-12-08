@@ -35,9 +35,13 @@ mnk_sensitivity = 1.0
 
 # Native mouse look (src/mouse/mouse_look_hook.cpp): on foot and on mounted guns
 # the mouse turns the camera directly - 1:1, without the game's stick dead zone,
-# response curve (acceleration) and aim friction. Elsewhere (menus, vehicles)
+# response curve (acceleration) and aim friction. Elsewhere (menus, cutscenes)
 # the mouse falls back to the emulated right stick above (mnk_sensitivity).
 ge_mouse_look = true
+# Free look (src/mod/free_look.cpp): where the game turns Bond's head instead of
+# his body - car sections, ladders - the mouse moves the head directly within
+# the game's limits, and it stays where it is left instead of drifting back.
+ge_mouse_free_look = true
 # Camera turn per mouse count = 0.022 deg x this (same scale as Source games).
 ge_mouse_sensitivity = 1.8
 ge_mouse_invert_x = false
@@ -52,6 +56,8 @@ ge_mouse_zoom_sensitivity = 1.0
 # ─────────────────────────────────────────────────────────────
 # Format: comma-separated list of keys, optional modifiers (Shift+, Ctrl+, Alt+)
 # Mouse buttons: LMB, RMB, MMB, MB4, MB5 (side buttons); wheel: WheelUp, WheelDown
+
+bind_third_person = "V"                # Toggle third-person camera
 
 # Controller buttons
 keybind_a = "Semicolon,Space"          # A button
@@ -72,7 +78,7 @@ keybind_lstick_up = "W"                # Left stick up
 keybind_lstick_down = "S"              # Left stick down
 keybind_lstick_left = "A"              # Left stick left
 keybind_lstick_right = "D"             # Left stick right
-keybind_lstick_press = "F"             # Left stick press (L3)
+keybind_lstick_press = "F,Shift"       # Left stick press (L3)
 
 # Right stick (analog)
 keybind_rstick_up = "Up"               # Right stick up

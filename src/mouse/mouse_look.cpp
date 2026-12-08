@@ -16,7 +16,7 @@
 REXCVAR_DEFINE_BOOL(ge_mouse_look, true, "Mouse",
                     "Native mouse look: mouse motion turns the camera directly (1:1, no dead "
                     "zone, response curve or aim friction) instead of emulating the right stick. "
-                    "Where the look hook does not run (menus, vehicles) the stick emulation stays "
+                    "Where no look hook runs (menus, cutscenes) the stick emulation stays "
                     "in charge. Needs mnk_mode and mnk_mouse")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_DOUBLE(ge_mouse_sensitivity, 2.0, "Mouse",
@@ -34,8 +34,8 @@ namespace ge::mouse
 
   namespace
   {
-    // If Consume() stops being called (the look hook doesn't run in this game
-    // state: menu, cutscene, vehicle...) the pointer must not stay hidden and
+    // If Consume() stops being called (no look hook runs in this game state:
+    // menu, cutscene...) the pointer must not stay hidden and
     // locked with nothing consuming its motion.
     constexpr std::chrono::milliseconds kConsumerTimeout{300};
     constexpr std::chrono::milliseconds kWatchdogPeriod{100};
