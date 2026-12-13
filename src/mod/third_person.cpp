@@ -1,5 +1,5 @@
 #include "third_person.h"
-#include "../game_cvars.h"
+#include "../game_settings.h"
 #include "camera_math.h"
 
 #include <algorithm>
@@ -12,9 +12,21 @@
 #include <mutex>
 #include <utility>
 
-#include <rex/hook.h>
-#include <rex/ui/keybinds.h>
-#include <rex/ui/window.h>
+#include <rex/ppc/hook.h>
+#include <rex/input_keys.h>
+#include <rex/logging/log_category.h>
+#include <rex/ui/ui_event.h>
+#include <rex/ui/ui_system.h>
+
+namespace
+{
+  // rex::CallFrame left the SDK; a plain context copy serves the same use.
+  struct CallFrame
+  {
+    PPCContext ctx;
+    explicit CallFrame(const PPCContext &c) : ctx(c) {}
+  };
+} // namespace
 
 REX_EXTERN(__imp__sub_821060D0); // XSgCameraNode update.
 REX_EXTERN(__imp__sub_82105BD0); // Blend one camera control stack.
@@ -170,7 +182,7 @@ namespace ge::third_person
         return 0.f;
       const uint32_t owner = Load32(base, player + 24);
       RayScope ray{owner, Load32(base, owner + kModelFirstPerson), Load32(base, owner + kModelBody), length};
-      rex::CallFrame frame(ctx);
+      CallFrame frame(ctx);
       frame.ctx.r1.u64 = (ctx.r1.u32 - 0x100) & ~0xFu;
       frame.ctx.lr = 0;
       // PPC vector lanes are reversed in their host representation.
@@ -203,7 +215,7 @@ namespace ge::third_person
 
     bool PlayerPose(PPCContext &ctx, uint8_t *base, uint32_t player, Vec3 &position, math::Basis &axes)
     {
-      rex::CallFrame frame(ctx);
+      CallFrame frame(ctx);
       frame.ctx.r1.u64 = (ctx.r1.u32 - 0x100) & ~0xFu;
       frame.ctx.lr = 0;
       const uint32_t scratch = frame.ctx.r1.u32 + 0x40;
@@ -226,7 +238,7 @@ namespace ge::third_person
     // scope mask for this, so it must never be seen from behind Bond's head.
     bool Scoped(PPCContext &ctx, uint8_t *base, uint32_t player)
     {
-      rex::CallFrame frame(ctx);
+      CallFrame frame(ctx);
       frame.ctx.r1.u64 = (ctx.r1.u32 - 0x100) & ~0xFu;
       frame.ctx.lr = 0;
       frame.ctx.r3.u64 = player;
@@ -236,7 +248,7 @@ namespace ge::third_person
 
     void Visibility(PPCContext &ctx, uint8_t *base, uint32_t player)
     {
-      rex::CallFrame frame(ctx);
+      CallFrame frame(ctx);
       frame.ctx.r1.u64 = (ctx.r1.u32 - 0x100) & ~0xFu;
       frame.ctx.lr = 0;
       frame.ctx.r3.u64 = player;
@@ -250,7 +262,7 @@ namespace ge::third_person
         return;
       uint32_t player;
       {
-        rex::CallFrame frame(ctx);
+        CallFrame frame(ctx);
         frame.ctx.r1.u64 = (ctx.r1.u32 - 0x100) & ~0xFu;
         frame.ctx.lr = 0;
         frame.ctx.r3.u64 = 0x8283D648;
@@ -285,34 +297,32 @@ namespace ge::third_person
       return true;
     }
 
-    class RepeatFilter final : public rex::ui::WindowInputListener
+    // V toggles third person. Repeats and presses while an overlay is open
+    // are swallowed so the toggle fires once per press.
+    class ToggleListener final : public rex::ui::IUIEventListener
     {
     public:
-      std::function<bool()> overlay_open;
-      void OnKeyDown(rex::ui::KeyEvent &e) override
+      rex::ui::IUISystem *ui = nullptr;
+      void OnUIEvent(const rex::ui::UIEvent &) override {}
+      void OnInputEvent(rex::InputEvent &e) override
       {
-        const auto key = rex::ui::ParseVirtualKey(rex::cvar::GetFlagByName("bind_third_person"));
-        if (key != rex::ui::VirtualKey::kNone && e.virtual_key() == key &&
-            (e.prev_state() || (overlay_open && overlay_open())))
-          e.set_handled(true);
+        if (e.type != rex::InputEvent::Type::kKeyDown || e.key != rex::VirtualKey::kV)
+          return;
+        e.handled = true;
+        if (e.repeat || (ui && ui->IsAnyOverlayVisible()))
+          return;
+        auto &setting = GetGameSettings().ge_tp_enable;
+        (void)setting.Set(!setting.Get());
+        REXLOG_INFO("third person: {} requested", setting.Get() ? "on" : "off");
       }
-    } repeat_filter;
-    rex::ui::Window *input_window = nullptr;
+    } toggle_listener;
+    rex::ScopeGuard listener_guard;
   } // namespace
 
-  void Init(rex::ui::Window *window, std::function<bool()> overlay_open)
+  void Init(rex::ui::IUISystem &ui)
   {
-    rex::ui::RegisterBind("bind_third_person", "V", "Toggle third-person camera",
-                          []
-                          {
-                            REXCVAR_SET(ge_tp_enable, !REXCVAR_GET(ge_tp_enable));
-                            REXLOG_INFO("third person: {} requested",
-                                        REXCVAR_GET(ge_tp_enable) ? "on" : "off");
-                          });
-    input_window = window;
-    repeat_filter.overlay_open = std::move(overlay_open);
-    if (window)
-      window->AddInputListener(&repeat_filter, 1); // Before the SDK's bind dispatcher (0).
+    toggle_listener.ui = &ui;
+    listener_guard = ui.AddEventListener(toggle_listener);
   }
 
   void Reset()
@@ -324,11 +334,8 @@ namespace ge::third_person
 
   void Shutdown()
   {
-    if (input_window)
-      input_window->RemoveInputListener(&repeat_filter);
-    input_window = nullptr;
-    repeat_filter.overlay_open = {};
-    rex::ui::UnregisterBind("bind_third_person");
+    listener_guard.Reset();
+    toggle_listener.ui = nullptr;
     Reset();
   }
 
@@ -347,7 +354,7 @@ namespace ge::third_person
 
     uint32_t player;
     {
-      rex::CallFrame frame(ctx);
+      CallFrame frame(ctx);
       frame.ctx.r1.u64 = (ctx.r1.u32 - 0x100) & ~0xFu;
       frame.ctx.lr = 0;
       frame.ctx.r3.u64 = handler;
@@ -368,18 +375,18 @@ namespace ge::third_person
     bool moved = false;
     bool distance_valid = false;
     bool follow_valid = false;
-    if (REXCVAR_GET(ge_tp_enable) && OrdinaryView(base, updating_camera) && base[player + kFirstPerson] &&
+    if (GetGameSettings().ge_tp_enable.Get() && OrdinaryView(base, updating_camera) && base[player + kFirstPerson] &&
         !base[player + 124] && // Scripted player control keeps its authored camera.
         owner && Load32(base, owner + kModelBody) &&
         !(LoadFloat(base, player + kAimBlend) > .01f &&
-          (REXCVAR_GET(ge_tp_auto_fp_aim) || Scoped(ctx, base, player))))
+          (GetGameSettings().ge_tp_auto_fp_aim.Get() || Scoped(ctx, base, player))))
     {
       Quaternion rotation;
       for (uint32_t i = 0; i < 4; ++i)
         rotation[i] = LoadFloat(base, stack + kRotation + i * 4);
       const Vec3 eye = LoadVec(base, stack + kPosition);
-      const Vec3 offset{float(REXCVAR_GET(ge_tp_offset_x)), float(REXCVAR_GET(ge_tp_offset_y)),
-                        float(REXCVAR_GET(ge_tp_offset_z))};
+      const Vec3 offset{float(GetGameSettings().ge_tp_offset_x.Get()), float(GetGameSettings().ge_tp_offset_y.Get()),
+                        float(GetGameSettings().ge_tp_offset_z.Get())};
       if (eye.Finite() && offset.Finite() && offset.Length() <= 10.f && math::Valid(rotation))
       {
         Vec3 body;
@@ -485,7 +492,7 @@ namespace ge::third_person
 
     uint32_t registered;
     {
-      rex::CallFrame lookup(ctx);
+      CallFrame lookup(ctx);
       lookup.ctx.r1.u64 = (ctx.r1.u32 - 0x100) & ~0xFu;
       lookup.ctx.lr = 0;
       lookup.ctx.r3.u64 = 0x8282E820 + 224;
@@ -509,7 +516,7 @@ namespace ge::third_person
     if (index < 0)
     {
       const uint32_t handler = CurrentHandler(base, camera + kStackBegin);
-      if (!REXCVAR_GET(ge_tp_enable) || !handler || Load32(base, handler) != kFirstPersonVtable)
+      if (!GetGameSettings().ge_tp_enable.Get() || !handler || Load32(base, handler) != kFirstPersonVtable)
       {
         __imp__sub_821060D0(ctx, base);
         return;
@@ -561,7 +568,7 @@ namespace ge::third_person
   REX_HOOK_RAW(sub_82211E80)
   {
     const uint32_t player = ctx.r3.u32;
-    if (!REXCVAR_GET(ge_tp_enable) || REXCVAR_GET(ge_tp_auto_fp_aim) || !Active(base, player) ||
+    if (!GetGameSettings().ge_tp_enable.Get() || GetGameSettings().ge_tp_auto_fp_aim.Get() || !Active(base, player) ||
         !base[player + 2242] || !(LoadFloat(base, player + kAimBlend) > 0.f) ||
         Scoped(ctx, base, player)) // Keep the scope mask; the camera returns to first person.
     {
@@ -601,7 +608,7 @@ namespace ge::third_person
     const uint32_t player = ctx.r3.u32, point = ctx.r4.u32;
     const uint32_t out_origin = ctx.r5.u32, out_direction = ctx.r6.u32, pose = ctx.r7.u32;
     __imp__sub_821ECE30(ctx, base);
-    if (!REXCVAR_GET(ge_tp_enable) || pose || point != player + kReticle || !out_origin || !out_direction)
+    if (!GetGameSettings().ge_tp_enable.Get() || pose || point != player + kReticle || !out_origin || !out_direction)
       return;
     const uint32_t handle = Load32(base, player + kPlayerHandle);
     int index = -1;

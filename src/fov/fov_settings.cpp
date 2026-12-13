@@ -1,36 +1,33 @@
-#include <atomic>
 #include <memory>
 
 #include <imgui.h>
-#include <rex/ui/imgui_dialog.h>
-#include <rex/ui/keybinds.h>
+#include <rex/input_keys.h>
+#include <rex/ui/ui_system.h>
 
-#include "../game_cvars.h"
+#include "../game_settings.h"
 #include "fov.h"
 
 namespace
 {
-  class FovDialog final : public rex::ui::ImGuiDialog
+  class FovDialog final : public rex::ui::DialogBase
   {
   public:
-    explicit FovDialog(rex::ui::ImGuiDrawer *drawer) : ImGuiDialog(drawer) {}
-
-  protected:
-    void OnDraw(ImGuiIO & /*io*/) override
+    bool Draw(ImGuiIO & /*io*/) override
     {
       ImGui::SetNextWindowSize(ImVec2(500, 220), ImGuiCond_FirstUseEver);
       if (!ImGui::Begin("Field of view##ge", nullptr, ImGuiWindowFlags_NoCollapse))
       {
         ImGui::End();
-        return;
+        return true;
       }
 
-      float percent = float(REXCVAR_GET(ge_fov_scale) * 100.0);
+      auto &scale = GetGameSettings().ge_fov_scale;
+      float percent = float(scale.Get() * 100.0);
       if (ImGui::SliderFloat("Field of view", &percent, float(ge::fov::kScaleMin * 100.0),
                              float(ge::fov::kScaleMax * 100.0), "%.0f%%", ImGuiSliderFlags_AlwaysClamp))
-        REXCVAR_SET(ge_fov_scale, double(percent) / 100.0);
+        (void)scale.Set(double(percent) / 100.0);
       if (ImGui::Button("Reset to original (100%)"))
-        REXCVAR_SET(ge_fov_scale, 1.0);
+        (void)scale.Set(1.0);
 
       const float game = ge::fov::LastGameFov();
       if (game > 0.f)
@@ -40,38 +37,23 @@ namespace
                          "Press the FOV menu key again to close.");
       ImGui::TextWrapped("To keep this value, use Save to config in the F4 Settings overlay.");
       ImGui::End();
+      return true;
     }
   };
-
-  std::unique_ptr<FovDialog> g_dialog;
-  // Input threads poll HasAppOverlay; do not read the UI-owned unique_ptr there.
-  std::atomic<bool> g_open{false};
 } // namespace
 
 namespace ge::fov
 {
-  void Init(rex::ui::ImGuiDrawer *drawer)
+  std::unique_ptr<rex::ui::IDialog> MakeDialog(rex::ui::IUISystem & /*ui*/)
   {
-    rex::ui::RegisterBind("bind_fov_settings", "F6", "Toggle field of view slider", [drawer]
-                          {
-      if (g_dialog)
-      {
-        g_dialog.reset();
-        g_open.store(false, std::memory_order_relaxed);
-      }
-      else
-      {
-        g_dialog = std::make_unique<FovDialog>(drawer);
-        g_open.store(true, std::memory_order_relaxed);
-      } });
+    return std::make_unique<FovDialog>();
   }
 
-  bool IsOpen() { return g_open.load(std::memory_order_relaxed); }
-
-  void Shutdown()
+  void Init(rex::ui::IUISystem &ui)
   {
-    rex::ui::UnregisterBind("bind_fov_settings");
-    g_dialog.reset();
-    g_open.store(false, std::memory_order_relaxed);
+    static constexpr rex::ui::OverlayConfig kOverlays[] = {
+        {"fov", {rex::VirtualKey::kF6}, &MakeDialog},
+    };
+    (void)ui.AddOverlays(kOverlays);
   }
 } // namespace ge::fov

@@ -5,9 +5,9 @@
 #include <cstring>
 #include <numbers>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 
-#include "../game_cvars.h"
+#include "../game_settings.h"
 #include "fov.h"
 
 REX_EXTERN(__imp__sub_821038F0);
@@ -62,7 +62,7 @@ REX_HOOK_RAW(sub_821038F0)
   if (caller >= 0x821060D0 && caller < 0x821065B0 && GameplayCamera(base, camera))
   {
     const float game = std::bit_cast<float>(Load32(base, camera + kVerticalFov));
-    const double scale = REXCVAR_GET(ge_fov_scale);
+    const double scale = GetGameSettings().ge_fov_scale.Get();
     if (std::isfinite(game) && game > 0.f && game < 179.f &&
         std::isfinite(scale) && scale >= ge::fov::kScaleMin && scale <= ge::fov::kScaleMax)
     {

@@ -4,12 +4,10 @@
 #include <chrono>
 #include <cstring>
 
-#include <rex/cvar.h>
-#include <rex/hook.h>
-#include <rex/runtime.h>
+#include <rex/kernel/title_runtime.h>
+#include <rex/ppc/hook.h>
 
-REXCVAR_DEFINE_BOOL(ge_physics_timing_fix, true, "Gameplay",
-                    "Keep physics and character motion in step with game time at all frame rates");
+#include "game_settings.h"
 
 REX_EXTERN(__imp__sub_823984C8);
 REX_EXTERN(__imp__sub_82397898);
@@ -47,9 +45,14 @@ namespace
 // the whole frame. The later slow-motion branch retains its original 0.05 cap.
 void GePhysicsElapsed(PPCRegister &f31)
 {
-  if (!REXCVAR_GET(ge_physics_timing_fix))
+  if (!GetGameSettings().ge_physics_timing_fix.Get())
     return;
-  uint8_t *base = rex::Runtime::instance()->virtual_membase();
+  rex::kernel::TitleRuntime *runtime = REX_RUNTIME();
+  if (runtime == nullptr)
+    return;
+  uint8_t *base = runtime->GetMembase().GetBase();
+  if (base == nullptr)
+    return;
   const float elapsed = LoadFloat(base, kGameDeltaTime);
   if (std::isfinite(elapsed) && elapsed >= 0.0f && elapsed <= 0.2f)
     f31.f64 = elapsed;
@@ -61,7 +64,7 @@ void GePhysicsElapsed(PPCRegister &f31)
 REX_HOOK_RAW(sub_823984C8)
 {
   const uint32_t world = ctx.r3.u32;
-  if (!REXCVAR_GET(ge_physics_timing_fix) || base[world + kAccumulateTime])
+  if (!GetGameSettings().ge_physics_timing_fix.Get() || base[world + kAccumulateTime])
   {
     __imp__sub_823984C8(ctx, base);
     return;
@@ -88,7 +91,7 @@ REX_HOOK_RAW(sub_823984C8)
 REX_HOOK_RAW(sub_82397898)
 {
   const uint32_t world = ctx.r3.u32;
-  if (g_updating_world != world || !REXCVAR_GET(ge_physics_timing_fix) ||
+  if (g_updating_world != world || !GetGameSettings().ge_physics_timing_fix.Get() ||
       base[world + kAccumulateTime])
   {
     __imp__sub_82397898(ctx, base);

@@ -6,16 +6,12 @@
 #include <chrono>
 #include <filesystem>
 
-#include <fmt/format.h>
-#include <rex/cvar.h>
-#include <rex/logging.h>
-#include <rex/runtime.h>
+#include <format>
+#include <rex/kernel/title_runtime.h>
+#include <rex/logging/log_category.h>
+#include <rex/settings_registry.h>
 
-REXCVAR_DEFINE_STRING(
-    ge_engine_report_dir, "", "Render/Engine",
-    "Scene diagnostics parent folder (producer report, trace, SDK probe and frame exports); "
-    "each run creates a subfolder. Empty: no files.")
-    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+#include "../../game_settings.h"
 
 namespace ge::engine
 {
@@ -24,7 +20,9 @@ void ConfigureRenderer()
   // The title uploads the object's world matrix to VS c4-c7
   // (sub_824C2508, sub_823E4108). Camera c0-c3 must not identify copies.
   constexpr const char *kIdentity = "native_scene_object_motion_identity";
-  if (rex::cvar::GetFlagByName(kIdentity).empty() && rex::cvar::SetFlagByName(kIdentity, "4-7"))
+  auto found = REX_SETTINGS().Find(kIdentity);
+  const bool unset = !found || (*found)->GetText().empty();
+  if (unset && REX_SETTINGS().SetText(kIdentity, "4-7"))
     REXLOG_INFO("GoldenEye engine: {} = 4-7 (object transform)", kIdentity);
 }
 
@@ -32,8 +30,8 @@ void ConfigureRenderer()
 // so the hooked functions and GoldenEye's addresses hold.
 void Initialize()
 {
-  auto *runtime = rex::Runtime::instance();
-  if (!runtime || !runtime->memory())
+  auto *runtime = REX_RUNTIME();
+  if (!runtime)
     return;
   struct Entry
   {
@@ -57,13 +55,13 @@ void Initialize()
   };
   for (const auto &entry : entries)
   {
-    auto *memory = runtime->memory();
-    if (memory->QueryRangeAccess(entry.address, 12) == rex::memory::PageAccess::kNoAccess)
+    auto span = runtime->GetGuestMemory().GetReadOnlySpan(entry.address, 12);
+    if (!span)
     {
       REXLOG_ERROR("GoldenEye engine: hook {:08X} is not mapped; scene producer disabled", entry.address);
       return;
     }
-    const auto *bytes = memory->TranslateVirtual<uint8_t *>(entry.address);
+    const auto *bytes = reinterpret_cast<const uint8_t *>(span->data());
     for (size_t i = 0; i < 3; ++i)
       if (Be32(bytes + i * 4) != entry.words[i])
       {
@@ -73,10 +71,10 @@ void Initialize()
       }
   }
   std::filesystem::path directory;
-  if (const auto requested = REXCVAR_GET(ge_engine_report_dir); !requested.empty())
+  if (const auto requested = GetGameSettings().ge_engine_report_dir.Get(); !requested.empty())
   {
     directory = std::filesystem::path(requested) /
-                fmt::format("scene-{}", std::chrono::duration_cast<std::chrono::microseconds>(
+                std::format("scene-{}", std::chrono::duration_cast<std::chrono::microseconds>(
                                             std::chrono::system_clock::now().time_since_epoch())
                                             .count());
     std::error_code error;

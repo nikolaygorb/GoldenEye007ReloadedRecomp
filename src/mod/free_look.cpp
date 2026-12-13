@@ -1,4 +1,4 @@
-#include "../game_cvars.h"
+#include "../game_settings.h"
 #include "../mouse/mouse_look.h"
 
 #include <algorithm>
@@ -8,7 +8,17 @@
 #include <cstring>
 #include <optional>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
+
+namespace
+{
+  // rex::CallFrame left the SDK; a plain context copy serves the same use.
+  struct CallFrame
+  {
+    PPCContext ctx;
+    explicit CallFrame(const PPCContext &c) : ctx(c) {}
+  };
+} // namespace
 
 REX_EXTERN(__imp__sub_821F17C0); // Free look update (player+2353 set).
 REX_EXTERN(sub_822218C8);        // Player input (player+328), 0 when blocked.
@@ -44,7 +54,7 @@ namespace
 
   uint32_t Call(PPCContext &ctx, uint8_t *base, PPCFunc *fn, uint32_t r3)
   {
-    rex::CallFrame frame(ctx);
+    CallFrame frame(ctx);
     frame.ctx.r1.u64 = (ctx.r1.u32 - 0x100) & ~0xFu;
     frame.ctx.lr = 0;
     frame.ctx.r3.u64 = r3;
@@ -72,7 +82,7 @@ namespace
   // Same scaling as the on-foot mouse look (mouse_look_hook.cpp).
   double ZoomScale(const uint8_t *base, uint32_t player)
   {
-    if (!REXCVAR_GET(ge_mouse_zoom_scaling))
+    if (!GetGameSettings().ge_mouse_zoom_scaling.Get())
       return 1.0;
     const double fov = LoadFloat(base, player + kPlayerFov);
     const double unzoomed = LoadFloat(base, kUnzoomedFov);
@@ -82,7 +92,7 @@ namespace
     const double scale = std::tan(fov * 0.5) / std::tan(unzoomed * 0.5);
     if (scale >= 0.999)
       return 1.0;
-    return std::clamp(scale * REXCVAR_GET(ge_mouse_zoom_sensitivity), 0.02, 1.0);
+    return std::clamp(scale * GetGameSettings().ge_mouse_zoom_sensitivity.Get(), 0.02, 1.0);
   }
 
   float Clamp(float v, float lo, float hi)
@@ -96,7 +106,7 @@ REX_HOOK_RAW(sub_821F17C0)
 {
   const uint32_t player = ctx.r3.u32;
   auto &look = ge::mouse::MouseLook::Get();
-  if (!REXCVAR_GET(ge_mouse_free_look) || !look.Enabled() || !base[player + kFreeLookOn])
+  if (!GetGameSettings().ge_mouse_free_look.Get() || !look.Enabled() || !base[player + kFreeLookOn])
   {
     __imp__sub_821F17C0(ctx, base);
     return;

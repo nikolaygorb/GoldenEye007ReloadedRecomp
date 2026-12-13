@@ -1,9 +1,12 @@
 #pragma once
 
+#include <memory>
+
 namespace rex::ui
 {
-  class ImGuiDrawer;
-}
+  class IDialog;
+  class IUISystem;
+} // namespace rex::ui
 
 namespace ge::fov
 {
@@ -14,8 +17,7 @@ namespace ge::fov
   float LastGameFov();
   float LastAppliedFov();
 
-  void Init(rex::ui::ImGuiDrawer *drawer);
-  bool IsOpen();
-  // Release the dialog before the ImGui drawer is destroyed.
-  void Shutdown();
+  // Registers the F6 overlay (ui.bind.fov) with the UI system.
+  void Init(rex::ui::IUISystem &ui);
+  std::unique_ptr<rex::ui::IDialog> MakeDialog(rex::ui::IUISystem &ui);
 } // namespace ge::fov

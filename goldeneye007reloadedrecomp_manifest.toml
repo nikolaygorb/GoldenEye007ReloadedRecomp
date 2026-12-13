@@ -2,17 +2,17 @@
 
 [project]
 name = "goldeneye007reloadedrecomp"
-sdk_version = "0.10.0"
+sdk_version = "0.11.0"
 game_root = "assets"
 
 [entrypoint]
 file_path = "assets/default.xex"
-out_directory_path = "generated/default"
+out_directory_path = "generated"
 includes = ["default_functions.toml", "patches.toml"]
 
 cr_as_local = true
 ctr_as_local = true
 xer_as_local = true
 reserved_as_local = true
-non_volatile_gpr_as_local = true
-non_argument_gpr_as_local = true
+non_volatile_as_local = true
+non_argument_as_local = false

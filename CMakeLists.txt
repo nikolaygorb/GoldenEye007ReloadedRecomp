@@ -1,6 +1,4 @@
 # goldeneye007reloadedrecomp - ReXGlue Recompiled Project
-#
-# SDK boilerplate lives in generated/rexglue.cmake.
 
 cmake_minimum_required(VERSION 3.25)
 project(goldeneye007reloadedrecomp LANGUAGES C CXX)
@@ -15,22 +13,16 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/fix_symlinks.cmake)
 # CPU optimization presets
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_optimizations.cmake)
 
-# Build ReXGlue SDK from source (git submodule)
+# Build ReXGlue SDK from source (git submodule) and connect the project to
+# codegen with the SDK's new project integration.
 set(REXSDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/rexglue-sdk" CACHE PATH "Path to rexglue-sdk source tree" FORCE)
-
-# Enable both graphics backends
-if(WIN32)
-    set(REXGLUE_USE_D3D12 ON CACHE BOOL "Enable D3D12 graphics backend")
-    set(REXGLUE_USE_D3D11 ON CACHE BOOL "Enable D3D11 graphics backend [experimental]")
-endif()
-set(REXGLUE_USE_VULKAN ON CACHE BOOL "Enable Vulkan graphics backend")
-
-include(generated/rexglue.cmake)
+add_subdirectory("${REXSDK_DIR}" rexglue-sdk)
+rexglue_project(goldeneye007reloadedrecomp)
 
 set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/main.cpp
     src/game_patches.cpp
-    src/game_cvars.cpp
+    src/game_settings.cpp
     src/fov/fov_hook.cpp
     src/fov/fov_settings.cpp
     src/mod/third_person.cpp
@@ -42,8 +34,10 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/render/gpu_wait_hook.cpp
     src/render/engine/engine.cpp
     src/render/engine/scene_probe.cpp
-    src/render/engine/render_hooks.cpp
-    src/render/native_memory_hook.cpp)
+    src/render/engine/render_hooks.cpp)
+# src/render/native_memory_hook.cpp is out: rex/kernel/crt/native_memory.h
+# (the host memcpy/memset/memmove fast path) left the SDK with no direct
+# replacement, so the recompiled guest routines run as they are.
 
 if(WIN32)
     list(APPEND GOLDENEYE007RELOADEDRECOMP_SOURCES
@@ -57,19 +51,7 @@ else()
     add_executable(goldeneye007reloadedrecomp ${GOLDENEYE007RELOADEDRECOMP_SOURCES})
 endif()
 
-rexglue_setup_target(goldeneye007reloadedrecomp GPU_PLUGINS xenos native)
-
-# Stage updated plugin/runtime DLLs even when the executable did not relink.
-add_custom_target(ge_stage_runtime
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:rexruntime> $<TARGET_FILE:rexgpu-native> $<TARGET_FILE:rexgpu-xenos>
-            $<TARGET_FILE_DIR:goldeneye007reloadedrecomp>
-    DEPENDS rexruntime rexgpu-native rexgpu-xenos
-    VERBATIM)
-add_dependencies(goldeneye007reloadedrecomp ge_stage_runtime)
-
-rexglue_add_launcher(goldeneye007reloadedrecomp ICON_RC src/goldeneye007reloadedrecomp.rc)
-
+rexglue_setup_target(goldeneye007reloadedrecomp)
 
 # SDL looks for this file (name set by settings/mapping.toml's
 # hid_mappings_file) next to the exe at startup to fill in gamepads it

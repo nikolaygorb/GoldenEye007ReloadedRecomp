@@ -4,13 +4,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
-#include <mutex>
 #include <typeinfo>
-#include <unordered_map>
 
-#include <rex/logging.h>
-#include <rex/runtime.h>
-#include <rex/system/function_dispatcher.h>
+#include <rex/kernel/title_runtime.h>
 
 #include "game_constants.h"
 
@@ -19,7 +15,7 @@ namespace debug_tools
   // Logs the uncaught-exception message before the CRT's default terminate
   // handler fastfails the process (0xC0000409), which otherwise leaves no
   // trace of what actually threw (e.g. a REX_UNIMPLEMENTED opcode).
-  static void InstallCrashLogger()
+  inline void InstallCrashLogger()
   {
     std::set_terminate([]() noexcept
     {
@@ -52,62 +48,17 @@ namespace debug_tools
     });
   }
 
-  // Stub sweep: registers a stub function for all unregistered addresses
-  // and logs when they are called
-  static void PerformStubSweep()
+  // The stub sweep that used to live here registered a logging stub for every
+  // unregistered address through the old function dispatcher. The new SDK
+  // exposes no public way to set a function (TitleRuntime::FindFunction only
+  // reads), so the sweep is retired; the scan below still reports the gaps.
+
+  // Missing function scan: logs all addresses without registered functions.
+  // Call between TitleRuntime::Load and Unload (the app's OnTitleLaunch).
+  inline void PerformMissingFunctionScan()
   {
-    auto *rt = rex::Runtime::instance();
-    auto *fd = rt ? rt->function_dispatcher() : nullptr;
-    uint8_t *base = rt ? rt->virtual_membase() : nullptr;
-    if (!fd || !base)
-    {
-      return;
-    }
-
-    static FILE *stub_log = std::fopen("logs/stub_sweep.txt", "w");
-    static std::mutex stub_mutex;
-    static std::unordered_map<uint32_t, uint32_t> stub_hits;
-
-    static PPCFunc *stub = [](PPCContext &ctx, uint8_t *) noexcept
-    {
-      uint32_t addr = ctx.ctr.u32;
-      uint32_t lr = ctx.lr;
-      std::lock_guard<std::mutex> lock(stub_mutex);
-      uint32_t &count = stub_hits[addr];
-      if (count == 0 && stub_log)
-      {
-        std::fprintf(stub_log,
-                     "[stub] addr=0x%08X LR=0x%08X r3=0x%08X r4=0x%08X r5=0x%08X r6=0x%08X\n",
-                     addr, lr, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);
-        std::fflush(stub_log);
-      }
-      ++count;
-    };
-
-    uint32_t stubbed = 0;
-    for (uint32_t addr = GameConstants::kCodeBase; addr < GameConstants::kCodeEnd; addr += 4)
-    {
-      if (!fd->GetFunction(addr))
-      {
-        fd->SetFunction(addr, stub);
-        ++stubbed;
-      }
-    }
-    if (stub_log)
-    {
-      std::fprintf(stub_log, "=== stub sweep: scanned %u addresses, stubbed %u ===\n",
-                   (GameConstants::kCodeEnd - GameConstants::kCodeBase) / 4, stubbed);
-      std::fflush(stub_log);
-    }
-  }
-
-  // Missing function scan: logs all addresses without registered functions
-  static void PerformMissingFunctionScan()
-  {
-    auto *rt = rex::Runtime::instance();
-    auto *fd = rt ? rt->function_dispatcher() : nullptr;
-
-    if (!fd)
+    rex::kernel::TitleRuntime *runtime = REX_RUNTIME();
+    if (!runtime)
     {
       return;
     }
@@ -123,7 +74,7 @@ namespace debug_tools
 
     for (uint32_t addr = GameConstants::kCodeBase; addr < GameConstants::kCodeEnd; addr += 4)
     {
-      if (fd->GetFunction(addr))
+      if (runtime->FindFunction(addr))
       {
         ++registered;
       }

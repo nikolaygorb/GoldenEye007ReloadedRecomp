@@ -1,10 +1,10 @@
-#include "../game_cvars.h"
+#include "../game_settings.h"
 
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 
 REX_EXTERN(__imp__sub_821FDB18); // Player look update, including native mouse hooks.
 REX_EXTERN(__imp__sub_8222A198); // Snap/lock acquisition and update.
@@ -27,14 +27,14 @@ REX_HOOK_RAW(sub_821FDB18)
 {
   // Clear an existing lock before the original's early-return checks, even
   // when the mouse is stationary or native mouse look is disabled.
-  if (REXCVAR_GET(ge_disable_ads_aim_assist))
+  if (GetGameSettings().ge_disable_ads_aim_assist.Get())
     ClearAssist(base, ctx.r3.u32);
   __imp__sub_821FDB18(ctx, base);
 }
 
 REX_HOOK_RAW(sub_8222A198)
 {
-  if (REXCVAR_GET(ge_disable_ads_aim_assist))
+  if (GetGameSettings().ge_disable_ads_aim_assist.Get())
   {
     ClearAssist(base, ctx.r3.u32);
     return;
@@ -44,7 +44,7 @@ REX_HOOK_RAW(sub_8222A198)
 
 REX_HOOK_RAW(sub_82229310)
 {
-  if (REXCVAR_GET(ge_disable_ads_aim_assist))
+  if (GetGameSettings().ge_disable_ads_aim_assist.Get())
   {
     ClearAssist(base, ctx.r3.u32);
     return;

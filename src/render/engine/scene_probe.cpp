@@ -19,95 +19,31 @@
 #include <unordered_map>
 #include <vector>
 
-#include <fmt/format.h>
-#include <fmt/ranges.h>
-#include <rex/cvar.h>
-#include <rex/graphics/title_scene.h>
+#include <format>
 #include <rex/hash.h>
-#include <rex/logging.h>
-#include <rex/runtime.h>
-#include <rex/system/interfaces/graphics.h>
+#include <rex/kernel/guest_memory.h>
+#include <rex/kernel/title_runtime.h>
+#include <rex/logging/log_category.h>
+#include <rex/settings_registry.h>
 
-REXCVAR_DEFINE_BOOL(
-    ge_engine_scene_stream, false, "Render/Engine",
-    "Emit scene markers every frame for the Native scene consumer. On by itself while the SDK's "
-    "consumer is (native_scene_frames, native_temporal_upscaler, native_frame_generation); this forces it "
-    "for diagnostics.")
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_BOOL(
-    ge_engine_scene_probe, false, "Render/Engine",
-    "Capture series only: an SDK scene probe (target export) before every scene-sized colour resolve, "
-    "to see where the shaded scene is complete. Needs ge_engine_report_dir.")
-    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
-REXCVAR_DEFINE_INT32(ge_engine_capture_request, 0, "Render/Engine",
-                     "Scene capture: change to a new nonzero number (F4) to capture a series after "
-                     "ge_engine_capture_delay_frames; the SDK exports its frames into ge_engine_report_dir.")
-    .range(0, INT32_MAX)
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_INT32(ge_engine_capture_frames, 1, "Render/Engine",
-                     "Scene capture: consecutive frames per request.")
-    .range(1, 4)
-    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
-REXCVAR_DEFINE_INT32(ge_engine_capture_delay_frames, 0, "Render/Engine",
-                     "Scene capture: frames to wait after a request (time to close F4 and move the camera).")
-    .range(0, 600)
-    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
-REXCVAR_DEFINE_STRING(
-    ge_engine_scene_end_caller, "", "Render/Engine",
-    "Scene stream: where the scene ends, the return address (hex) of the title's call of its resolve "
-    "wrapper (sub_8260C060), optionally \"/n\" for its n-th call in the frame (default 1). The scene end "
-    "(and the temporal upscaler's output) goes right before that resolve. Empty: learned (the last "
-    "resolve of the view's colour target before post-processing); scene-producer.json shows it.")
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_DOUBLE(
-    ge_engine_scene_cut_distance, 5.0, "Render/Engine",
-    "Scene stream: a camera position jump above this (world units, per frame) resets temporal "
-    "history.")
-    .range(0.0, 100000.0)
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_DOUBLE(ge_engine_scene_meters_per_unit, 1.0, "Render/Engine",
-                      "Scene stream: metres per world unit (FSR and DLSS scale hints). Default 1.0 "
-                      "matches the camera/depth geometry captured from this title.")
-    .range(0.0001, 1000.0)
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_BOOL(
-    ge_engine_scene_auto_opaque, false, "Render/Engine",
-    "Scene stream: ask the SDK to snapshot opaque colour before the first blended scene draw (reactive "
-    "mask). Off until the opaque/translucent boundary is verified for this title.")
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_BOOL(
-    ge_engine_scene_view_hdr, false, "Render/Engine",
-    "Scene stream: the view is a camera draw into an HDR colour target (optional filter; the title also uses "
-    "LDR/RGBM surfaces), so the view's target is the same every frame. Off: any colour target.")
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_INT32(
-    ge_engine_trace_interval, 0, "Render/Engine",
-    "Diagnostics: every this many frames, trace ge_engine_trace_frames frames (every draw, resolve and "
-    "marker) into ge_engine_report_dir/trace.jsonl. 0: off.")
-    .range(0, 1000000)
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_INT32(ge_engine_trace_frames, 2, "Render/Engine", "Diagnostics: consecutive frames per trace.")
-    .range(1, 16)
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-
-REXCVAR_DEFINE_DOUBLE(
-    ge_engine_scene_locked_distance, 0.0, "Render/Engine",
-    "Camera-locked weapon distance in game units. 0: disabled; check native_scene_debug=4 before tuning.")
-    .range(0.0, 10000.0)
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_STRING(
-    ge_engine_scene_frame_rect, "0 0 1280 720", "Render/Engine",
-    "Scene placement in the 1280x720 guest front buffer: x y width height. Empty: no mapping override.")
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_BOOL(ge_engine_disable_post_aa, false, "Render/Engine",
-                    "Bypass the title's IPPostProcessAA with IPImageQuad while a temporal upscaler runs.")
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
+#include "../../game_settings.h"
 
 namespace ge::engine::scene
 {
 namespace
 {
-using rex::graphics::title::ScenePoint;
+// The SDK's scene-marker API (rex/graphics/title_scene.h) and its native
+// consumer are gone in the new SDK. The producer keeps its state machine,
+// learning and diagnostics; Queue() below no longer emits markers.
+enum class ScenePoint : uint32_t
+{
+  kProbe = 0,
+  kView = 1,
+  kSceneEnd = 2,
+  kPostEnd = 3,
+  kFrameEnd = 4,
+};
+constexpr uint32_t kNoRegister = 0xFFFFFFFFu;
 constexpr uint32_t kWorldToClipRegister = 0; // sub_8260C350 -> renderer+128 -> VS c0-c3.
 constexpr uint32_t kConstantRegisters = 256;
 constexpr uint32_t kMinViewArea = 640 * 360;
@@ -142,8 +78,7 @@ struct Shader
 
 std::atomic<bool> enabled{false}, active{false}, capture_requested{false}, stream_changed{false};
 std::mutex mutex;
-rex::memory::Memory *memory = nullptr;
-rex::system::IGraphicsSystem *graphics = nullptr;
+rex::kernel::GuestMemory *memory = nullptr;
 std::filesystem::path directory, report_path, trace_path;
 uint64_t frame = 1, first = 0, end = 0, session = 0;
 bool stream = false;
@@ -181,7 +116,7 @@ struct Learner
   {
     std::string text;
     for (const uint64_t key : keys)
-      text += fmt::format("{}{:X}/{}", text.empty() ? "" : ",", key >> 8, key & 255);
+      text += std::format("{}{:X}/{}", text.empty() ? "" : ",", key >> 8, key & 255);
     return text;
   }
   // True when the key is newly learned.
@@ -250,14 +185,35 @@ uint8_t *Access(uint32_t address, uint32_t bytes, bool write = false)
 {
   if (!memory || !address || !bytes || uint64_t(address) + bytes > 0x100000000ull)
     return nullptr;
-  const auto access = memory->QueryRangeAccess(address, bytes);
-  if (access == rex::memory::PageAccess::kNoAccess || (write && !(uint32_t(access) & 2)))
-    return nullptr;
-  return memory->TranslateVirtual<uint8_t *>(address);
+  // Checked guest memory: an unmapped or wrongly-protected range fails here
+  // instead of faulting. The view stays valid until the title unloads, and
+  // callers use the pointer immediately.
+  if (write)
+  {
+    auto span = memory->GetWritableSpan(address, bytes);
+    return span ? reinterpret_cast<uint8_t *>(span->data()) : nullptr;
+  }
+  auto span = memory->GetReadOnlySpan(address, bytes);
+  return span ? const_cast<uint8_t *>(reinterpret_cast<const uint8_t *>(span->data())) : nullptr;
 }
 bool Series() { return first && frame >= first && frame < end; }
 bool Tracing() { return !trace_path.empty() && frame >= trace_first && frame < trace_end; }
 bool Producing() { return stream || Series(); }
+// std::format has no join: format a range of doubles as "a,b,c,...".
+template <typename Range>
+std::string JoinDoubles(const Range& values, const char* separator)
+{
+  std::string out;
+  bool first = true;
+  for (const double value : values)
+  {
+    if (!first)
+      out += separator;
+    first = false;
+    out += std::format("{}", value);
+  }
+  return out;
+}
 std::string Hex(uint64_t value)
 {
   char text[24];
@@ -267,7 +223,7 @@ std::string Hex(uint64_t value)
 // ge_engine_scene_end_caller: "site[/call]" -> site << 8 | call; 0 = learned.
 uint64_t ConfiguredEnd()
 {
-  const auto &text = REXCVAR_GET(ge_engine_scene_end_caller);
+  const auto text = GetGameSettings().ge_engine_scene_end_caller.Get();
   if (text.empty())
     return 0;
   char *rest = nullptr;
@@ -283,9 +239,9 @@ void Report()
 {
   if (report_path.empty())
     return;
+  // The SDK consumer and its statistics are gone with the marker API; the
+  // report keeps the fields, at zero.
   uint64_t stats[5]{};
-  if (graphics)
-    graphics->QueryTitleSceneStats(stats, 5);
   std::ofstream file(report_path);
   size_t vs = 0;
   for (const auto &s : shaders)
@@ -355,7 +311,7 @@ void TraceShaders()
   {
     const auto &s = shaders[traced_shaders];
     trace +=
-        fmt::format("{{\"e\":\"shader\",\"id\":{},\"name\":\"{}\",\"ps\":{},\"hash\":\"{:016X}\",\"vp\":{},"
+        std::format("{{\"e\":\"shader\",\"id\":{},\"name\":\"{}\",\"ps\":{},\"hash\":\"{:016X}\",\"vp\":{},"
                     "\"clip\":{},\"world\":{},\"hud\":{},\"post\":{}}}\n",
                     traced_shaders, s.name, s.pixel, s.hash, s.world_to_clip, s.object_to_clip,
                     s.object_to_world, s.hud, s.post);
@@ -368,7 +324,7 @@ int ShaderId(uint32_t object)
 }
 std::string TraceState(const DeviceSnapshot &state)
 {
-  return fmt::format(
+  return std::format(
       "\"vs\":{},\"ps\":{},\"vp\":[{},{},{},{}],\"vp_ok\":{},\"tiling\":{},\"color\":\"{:08X}\","
       "\"depth\":\"{:08X}\"",
       ShaderId(state.vertex_shader), ShaderId(state.pixel_shader), state.viewport[0], state.viewport[1],
@@ -405,7 +361,9 @@ const uint8_t *Physical(uint32_t address, uint32_t bytes)
 {
   if (!memory || uint64_t(address) + bytes > 0x20000000ull)
     return nullptr;
-  return memory->TranslatePhysical<uint8_t *>(address);
+  // Physical memory through its 0xA0000000 window, checked like Access().
+  auto span = memory->GetReadOnlySpan(0xA0000000u + address, bytes);
+  return span ? reinterpret_cast<const uint8_t *>(span->data()) : nullptr;
 }
 // Complete packets of [p, p + bytes); returns the bytes they take.
 size_t ParsePackets(const uint8_t *p, size_t bytes, int depth)
@@ -548,7 +506,7 @@ struct ViewCamera
 {
   camera::Camera camera;
   ViewSource source = kSourceObject;
-  uint32_t camera_register = rex::graphics::title::kNoRegister;
+  uint32_t camera_register = kNoRegister;
   std::array<double, 3> position{};
 };
 bool DrawCamera(uint32_t device, const Shader &, ViewCamera &out, const char **reason)
@@ -598,99 +556,24 @@ bool DrawCamera(uint32_t device, const Shader &, ViewCamera &out, const char **r
   return true;
 }
 
-bool Queue(uint32_t device_address, ScenePoint point, const DeviceSnapshot &state, uint64_t source_hash = 0,
-           const ViewCamera *view = nullptr, uint32_t reset = kResetNone)
+bool Queue(uint32_t device_address, ScenePoint point, const DeviceSnapshot &state,
+           uint64_t source_hash = 0, const ViewCamera *view = nullptr, uint32_t reset = kResetNone)
 {
-  using namespace rex::graphics::title;
-  auto *device = Access(device_address, kDeviceBytes, true);
-  if (!device)
-  {
-    ++invalid;
+  // The SDK's scene-marker API and its native consumer are gone: there is
+  // nothing to emit markers to, and the ring stays untouched. The producer's
+  // state machine, learning and diagnostics keep running as if the marker
+  // queued, so they stay meaningful if a consumer returns.
+  (void)device_address;
+  (void)source_hash;
+  (void)reset;
+  if (point == ScenePoint::kView && view && !state.viewport_valid)
     return false;
-  }
-  SceneMarker marker;
-  marker.point = point;
-  marker.frame = frame;
-  marker.session = session;
-  marker.device = device_address;
-  marker.source_hash = source_hash;
-  if (state.viewport_valid)
-  {
-    marker.width = state.viewport[2];
-    marker.height = state.viewport[3];
-  }
-  else
-  {
-    marker.width = view_width ? view_width : 1280;
-    marker.height = view_height ? view_height : 720;
-  }
-  if (Series())
-    marker.flags |= kSceneCapture;
-  // The HUD is drawn at the post target's size (usually 1040x608), then the
-  // complete frame is stretched to 1280x720 by the final copy. Keep this
-  // pre-HUD snapshot and explicitly authorize the same stretch for FG.
-  if (point == ScenePoint::kPostEnd && state.viewport_valid && !state.viewport[0] && !state.viewport[1])
-    marker.flags |= kSceneHudlessStretch;
-  if (point == ScenePoint::kView && !view)
-    marker.flags |= kSceneNoFrameGeneration;
-  if (point == ScenePoint::kView && view)
-  {
-    if (!state.viewport_valid)
-      return false;
-    marker.camera.view = view->camera.view;
-    marker.camera.projection = view->camera.projection;
-    marker.camera.view_projection = view->camera.view_projection;
-    marker.flags |= kSceneCamera;
-    marker.camera_register = view->camera_register;
-    marker.delta_time = frame_seconds;
-    marker.meters_per_unit = float(REXCVAR_GET(ge_engine_scene_meters_per_unit));
-    marker.locked_distance = float(REXCVAR_GET(ge_engine_scene_locked_distance));
-    // Viewport bars are placed within the title's full-screen composition.
-    std::array<uint32_t, 4> rect{};
-    if (std::sscanf(REXCVAR_GET(ge_engine_scene_frame_rect).c_str(), "%u %u %u %u", &rect[0], &rect[1],
-                    &rect[2], &rect[3]) == 4 &&
-        rect[2] && rect[3] && uint64_t(rect[0]) + rect[2] <= 65535 && uint64_t(rect[1]) + rect[3] <= 65535)
-    {
-      const double full_w = double(state.viewport[2]) + 2. * state.viewport[0];
-      const double full_h = double(state.viewport[3]) + 2. * state.viewport[1];
-      marker.frame_x = uint16_t(std::lround(rect[0] + rect[2] * state.viewport[0] / full_w));
-      marker.frame_y = uint16_t(std::lround(rect[1] + rect[3] * state.viewport[1] / full_h));
-      marker.frame_width = uint16_t(std::max(1L, std::lround(rect[2] * state.viewport[2] / full_w)));
-      marker.frame_height = uint16_t(std::max(1L, std::lround(rect[3] * state.viewport[3] / full_h)));
-    }
-    if (!frame_seconds || split_screen)
-      marker.flags |= kSceneNoFrameGeneration;
-    if (REXCVAR_GET(ge_engine_scene_auto_opaque))
-      marker.flags |= kSceneAutoOpaque;
-    marker.reset_reason = reset;
-    if (reset)
-      marker.flags |= kSceneReset;
-  }
-  const uint32_t cursor = Be32(device + kRingCursor), safe_end = Be32(device + kRingSafeEnd);
-  constexpr uint32_t bytes = (uint32_t(kSceneWords) + 1) * 4;
-  // Append only inside already reserved space. Never relocate the segment,
-  // call a reserve helper or run title work twice.
-  if ((cursor & 3) || uint64_t(cursor) + bytes > safe_end || uint64_t(cursor) + bytes + 4 > 0x100000000ull)
-  {
-    ++ring_skips;
-    ++skips_by_point[uint32_t(point) & 7];
-    return false;
-  }
-  auto *output = Access(cursor + 4, bytes, true);
-  if (!output)
-  {
-    ++invalid;
-    return false;
-  }
-  const auto words = EncodeScene(marker);
-  PutBe32(output, SceneHeader());
-  for (size_t i = 0; i < words.size(); ++i)
-    PutBe32(output + 4 + i * 4, words[i]);
-  PutBe32(device + kRingCursor, cursor + bytes);
   ++queued;
   if (Tracing())
-    trace += fmt::format("{{\"f\":{},\"e\":\"marker\",\"point\":{},\"w\":{},\"h\":{},\"flags\":{}}}\n", frame,
-                         uint32_t(point), marker.width, marker.height, marker.flags);
+    trace += std::format("{{\"f\":{},\"e\":\"marker\",\"point\":{},\"w\":{},\"h\":{},\"flags\":{}}}\n", frame,
+                         uint32_t(point),
+                         state.viewport_valid ? state.viewport[2] : (view_width ? view_width : 1280),
+                         state.viewport_valid ? state.viewport[3] : (view_height ? view_height : 720), 0);
   return true;
 }
 bool Snapshot(uint32_t device, DeviceSnapshot &state)
@@ -700,14 +583,19 @@ bool Snapshot(uint32_t device, DeviceSnapshot &state)
     return false;
   return true;
 }
+std::string FlagText(const char *name)
+{
+  auto found = REX_SETTINGS().Find(name);
+  return found ? (*found)->GetText() : std::string{};
+}
 bool StreamWanted()
 {
-  if (REXCVAR_GET(ge_engine_scene_stream))
+  if (GetGameSettings().ge_engine_scene_stream.Get())
     return true;
   // The GPU plugin's flags, by name (they live in its module).
-  const auto frames = rex::cvar::GetFlagByName("native_scene_frames");
-  const auto upscaler = rex::cvar::GetFlagByName("native_temporal_upscaler");
-  const auto generation = rex::cvar::GetFlagByName("native_frame_generation"); // The presenter's.
+  const auto frames = FlagText("native_scene_frames");
+  const auto upscaler = FlagText("native_temporal_upscaler");
+  const auto generation = FlagText("native_frame_generation"); // The presenter's.
   return frames == "true" || frames == "1" || (!upscaler.empty() && upscaler != "off") ||
          (!generation.empty() && generation != "off");
 }
@@ -736,20 +624,12 @@ bool SplitViewports()
 }
 } // namespace
 
-void Initialize(rex::Runtime &runtime, const std::filesystem::path &report_directory)
+void Initialize(rex::kernel::TitleRuntime &runtime, const std::filesystem::path &report_directory)
 {
   std::lock_guard lock(mutex);
-  graphics = runtime.graphics_system();
-  // The backend takes this protocol or a newer one.
-  if (!graphics || graphics->GetTitleSceneProtocolVersion() < rex::graphics::title::kSceneProtocolVersion)
-  {
-    if (StreamWanted())
-      REXLOG_WARN(
-          "GoldenEye scene: GPU backend does not support scene protocol {} (native plugin on Vulkan only)",
-          rex::graphics::title::kSceneProtocolVersion);
-    return;
-  }
-  memory = runtime.memory();
+  // No scene protocol to gate on: the marker API and its native consumer are
+  // gone from the SDK. The producer's learning and diagnostics still run.
+  memory = &runtime.GetGuestMemory();
   stream = StreamWanted();
   session = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
@@ -759,32 +639,30 @@ void Initialize(rex::Runtime &runtime, const std::filesystem::path &report_direc
   {
     report_path = directory / "scene-producer.json";
     trace_path = directory / "trace.jsonl";
-    if (!rex::cvar::SetFlagByName("native_scene_probe_dir", (directory / "native").generic_string()) ||
-        !rex::cvar::SetFlagByName("native_scene_probe_tracking", "true"))
+    if (!REX_SETTINGS().SetText("native_scene_probe_dir", (directory / "native").generic_string()) ||
+        !REX_SETTINGS().SetText("native_scene_probe_tracking", "true"))
     {
       REXLOG_ERROR("GoldenEye scene: output directory could not be configured");
       return;
     }
   }
-  rex::cvar::RegisterChangeCallback("ge_engine_capture_request",
-                                    [](std::string_view, std::string_view value)
-                                    {
-                                      if (value != "0")
-                                        capture_requested.store(true, std::memory_order_release);
-                                    });
-  if (REXCVAR_GET(ge_engine_capture_request))
+  [[maybe_unused]] static auto capture_guard = GetGameSettings().ge_engine_capture_request.OnChange(
+      [](const rex::i32 &value)
+      {
+        if (value != 0)
+          capture_requested.store(true, std::memory_order_release);
+      });
+  if (GetGameSettings().ge_engine_capture_request.Get())
     capture_requested.store(true, std::memory_order_release);
-  // The stream follows the consumer while the game runs (F4), from the next frame.
-  for (const char *name : {"native_temporal_upscaler", "native_frame_generation", "native_scene_frames",
-                           "ge_engine_scene_stream"})
-    rex::cvar::RegisterChangeCallback(name, [](std::string_view, std::string_view)
-                                      { stream_changed.store(true, std::memory_order_release); });
+  // The stream follows ge_engine_scene_stream while the game runs (F4), from
+  // the next frame. The native consumer's own flags went with its renderer.
+  [[maybe_unused]] static auto stream_guard = GetGameSettings().ge_engine_scene_stream.OnChange(
+      [](const bool &) { stream_changed.store(true, std::memory_order_release); });
   last_swap = std::chrono::steady_clock::now();
   enabled.store(true, std::memory_order_release);
   UpdateActive();
   Report();
-  REXLOG_INFO("GoldenEye scene: protocol {} enabled, stream {}, session {}, reports {}",
-              rex::graphics::title::kSceneProtocolVersion, stream, session,
+  REXLOG_INFO("GoldenEye scene: producer enabled, stream {}, session {}, reports {}", stream, session,
               directory.empty() ? std::string("off") : directory.string());
 }
 
@@ -802,7 +680,7 @@ Shader *Identify(uint32_t object, bool pixel)
   Shader shader;
   shader.pixel = pixel;
   shader.hash = object;
-  shader.name = fmt::format("{}_{:08X}", pixel ? "PS" : "VS", object);
+  shader.name = std::format("{}_{:08X}", pixel ? "PS" : "VS", object);
   shader_by_object[object] = uint32_t(shaders.size());
   shaders.push_back(std::move(shader));
   return &shaders.back();
@@ -844,7 +722,7 @@ void OnCreateShader(bool pixel, uint32_t source, uint32_t object)
   if (offset > 1024 * 1024 || !bytes || bytes > 1024 * 1024 || uint64_t(source) + offset > UINT32_MAX)
     return;
   if (const auto *code = Access(source + offset, bytes))
-    shader->hash = XXH3_64bits(code, bytes);
+    shader->hash = rex::HashXXH3({code, bytes});
 }
 
 void OnSelectShader(bool pixel, uint32_t index, uint32_t result)
@@ -865,9 +743,9 @@ void OnSelectShader(bool pixel, uint32_t index, uint32_t result)
 
 bool ReplacePostAA()
 {
-  return Enabled() && REXCVAR_GET(ge_engine_disable_post_aa) &&
-         rex::cvar::GetFlagByName("native_temporal_upscaler") != "off" &&
-         !rex::cvar::GetFlagByName("native_temporal_upscaler").empty();
+  const auto upscaler = FlagText("native_temporal_upscaler");
+  return Enabled() && GetGameSettings().ge_engine_disable_post_aa.Get() && upscaler != "off" &&
+         !upscaler.empty();
 }
 
 void BeforeDraw(uint32_t device)
@@ -940,7 +818,7 @@ void AfterDraw(uint32_t device)
              state.viewport[3] > 720 || state.viewport[0] + state.viewport[2] > 1280 ||
              state.viewport[1] + state.viewport[3] > 720)
       reason = "viewport";
-    else if (REXCVAR_GET(ge_engine_scene_view_hdr) && !DeviceSnapshot::HdrColor(state.color_info))
+    else if (GetGameSettings().ge_engine_scene_view_hdr.Get() && !DeviceSnapshot::HdrColor(state.color_info))
       reason = "target";
     else if (DrawCamera(device, *vs, view, &reason))
       reason = nullptr;
@@ -977,14 +855,14 @@ void AfterDraw(uint32_t device)
       {
         const float value = std::bit_cast<float>(alu[kWorldToClipRegister * 4 + i]);
         camera_note +=
-            (i ? "," : "") + (std::isfinite(value) ? fmt::format("{}", value) : std::string("null"));
+            (i ? "," : "") + (std::isfinite(value) ? std::format("{}", value) : std::string("null"));
       }
       camera_note += "]";
     }
     if (tracing)
       camera_note +=
-          reason ? fmt::format(",\"camera\":\"{}\"", reason)
-                 : fmt::format(
+          reason ? std::format(",\"camera\":\"{}\"", reason)
+                 : std::format(
                        ",\"camera\":\"{}\",\"eye\":[{:.4f},{:.4f},{:.4f}],\"campos\":[{:.4f},{:.4f},{:.4f}]",
                        kSourceNames[view.source], view.camera.eye[0], view.camera.eye[1], view.camera.eye[2],
                        view.position[0], view.position[1], view.position[2]);
@@ -1024,7 +902,7 @@ void AfterDraw(uint32_t device)
           jump += (view.camera.eye[i] - previous_eye[i]) * (view.camera.eye[i] - previous_eye[i]);
           offset += (view.camera.eye[i] - view.position[i]) * (view.camera.eye[i] - view.position[i]);
         }
-        const double cut = REXCVAR_GET(ge_engine_scene_cut_distance);
+        const double cut = GetGameSettings().ge_engine_scene_cut_distance.Get();
         uint32_t reset = kResetNone;
         if (previous_eye_frame && previous_eye_frame + 1 == frame)
         {
@@ -1076,11 +954,11 @@ void AfterDraw(uint32_t device)
           frame_projection = view.camera.projection;
           frame_view = view.camera.view;
           if (tracing)
-            trace += fmt::format("{{\"f\":{},\"e\":\"view\",\"source\":\"{}\",\"register\":{},\"view\":[{}],"
+            trace += std::format("{{\"f\":{},\"e\":\"view\",\"source\":\"{}\",\"register\":{},\"view\":[{}],"
                                  "\"projection\":[{}],\"pv\":[{}]}}\n",
                                  frame, kSourceNames[view.source], int32_t(view.camera_register),
-                                 fmt::join(view.camera.view, ","), fmt::join(view.camera.projection, ","),
-                                 fmt::join(view.camera.view_projection, ","));
+                                 JoinDoubles(view.camera.view, ","), JoinDoubles(view.camera.projection, ","),
+                                 JoinDoubles(view.camera.view_projection, ","));
         }
       }
     }
@@ -1088,7 +966,7 @@ void AfterDraw(uint32_t device)
   if (tracing)
   {
     TraceShaders();
-    trace += fmt::format("{{\"f\":{},\"e\":\"draw\",\"i\":{},{}{}}}\n", frame, draw_ordinal,
+    trace += std::format("{{\"f\":{},\"e\":\"draw\",\"i\":{},{}{}}}\n", frame, draw_ordinal,
                          TraceState(state), camera_note);
   }
   ++draw_ordinal;
@@ -1120,12 +998,12 @@ void BeforeResolve(uint32_t device, uint32_t site, uint32_t flags)
   if (candidate)
     frame_candidate = key;
   if (tracing)
-    trace += fmt::format("{{\"f\":{},\"e\":\"resolve\",\"site\":\"{:08X}\",\"call\":{},\"flags\":\"{:X}\","
+    trace += std::format("{{\"f\":{},\"e\":\"resolve\",\"site\":\"{:08X}\",\"call\":{},\"flags\":\"{:X}\","
                          "\"candidate\":{},\"post\":{},{}}}\n",
                          frame, site, call, flags, candidate, post_frame == frame, TraceState(state));
   // Capture series: a target snapshot before every scene-sized colour resolve
   // (the call site in the probe's source_hash).
-  if (Series() && REXCVAR_GET(ge_engine_scene_probe) && color && state.viewport_valid &&
+  if (Series() && GetGameSettings().ge_engine_scene_probe.Get() && color && state.viewport_valid &&
       state.Area() >= kMinViewArea)
     Queue(device, ScenePoint::kProbe, state, key);
   if (!Producing() || marked_view != frame || suppressed_frame == frame)
@@ -1309,7 +1187,7 @@ void OnSwap(uint32_t device)
   }
   if (Tracing())
   {
-    trace += fmt::format("{{\"f\":{},\"e\":\"swap\",\"draws\":{},\"seconds\":{:.5f}}}\n", frame, draw_ordinal,
+    trace += std::format("{{\"f\":{},\"e\":\"swap\",\"draws\":{},\"seconds\":{:.5f}}}\n", frame, draw_ordinal,
                          seconds);
     FlushTrace();
   }
@@ -1331,18 +1209,18 @@ void OnSwap(uint32_t device)
   // A capture series (kSceneCapture frames) starts after the current one ends.
   if (frame >= end && capture_requested.exchange(false, std::memory_order_acq_rel))
   {
-    first = frame + uint64_t(REXCVAR_GET(ge_engine_capture_delay_frames));
-    end = first + uint64_t(REXCVAR_GET(ge_engine_capture_frames));
+    first = frame + uint64_t(GetGameSettings().ge_engine_capture_delay_frames.Get());
+    end = first + uint64_t(GetGameSettings().ge_engine_capture_frames.Get());
     trace_first = first;
     trace_end = end;
     REXLOG_INFO("GoldenEye scene: capture of {} frames from {}", end - first, first);
   }
   // Periodic traces (diagnostics).
-  if (const int interval = REXCVAR_GET(ge_engine_trace_interval);
+  if (const int interval = GetGameSettings().ge_engine_trace_interval.Get();
       interval > 0 && !trace_path.empty() && frame >= trace_end && frame % uint64_t(interval) == 0)
   {
     trace_first = frame;
-    trace_end = frame + uint64_t(REXCVAR_GET(ge_engine_trace_frames));
+    trace_end = frame + uint64_t(GetGameSettings().ge_engine_trace_frames.Get());
   }
   UpdateActive();
   if (!Producing() && !Tracing())
@@ -1360,6 +1238,5 @@ void Shutdown()
   Report();
   active.store(false, std::memory_order_release);
   memory = nullptr;
-  graphics = nullptr;
 }
 } // namespace ge::engine::scene

@@ -34,8 +34,8 @@
   ],
   "start": {
     "program": [
-      "goldeneye007reloadedrecomp_launcher.exe",
-      "goldeneye007reloadedrecomp_launcher"
+      "goldeneye007reloadedrecomp.exe",
+      "goldeneye007reloadedrecomp"
     ],
     "env": {
       "REX_USER_DATA_ROOT": "{data}/user",

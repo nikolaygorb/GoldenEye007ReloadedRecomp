@@ -1,28 +1,27 @@
 // mouse_look.h - mouse motion for the native mouse look hooks (mouse_look_hook.cpp).
 //
-// The SDK's keyboard/mouse driver (mnk) turns the mouse into the right stick, which the game
+// The SDK's keyboard/mouse pad (mnk) turns the mouse into the right stick, which the game
 // then runs through its dead zone, response curve and speed cap. While the look hooks run,
-// MouseLook takes the mouse from mnk (rex::input::mnk::SetMouseLookActive(false)), locks the
-// pointer itself and hands the raw motion to the hooks as an angle. The free look in the
-// car sections and on ladders (src/mod/free_look.cpp) takes it the same way. When no
-// consumer runs (menus, cutscenes) a watchdog gives the mouse back to mnk, so the emulated
-// stick takes over there.
+// MouseLook takes the mouse from mnk (hid.mnk_mouse off), keeps the pointer locked itself
+// and hands the raw motion to the hooks as an angle. When the hooks stop running (menus,
+// cutscenes, vehicles) a watchdog gives the mouse back to mnk, so the emulated stick takes
+// over there.
 #pragma once
-
-#include <rex/ui/window.h>
-#include <rex/ui/window_listener.h>
 
 #include <chrono>
 #include <condition_variable>
-#include <functional>
 #include <mutex>
 #include <optional>
 #include <thread>
 
+namespace rex::hid
+{
+  class IInputSystem;
+} // namespace rex::hid
+
 namespace rex::ui
 {
-  class ImGuiDrawer;
-  class WindowedAppContext;
+  class IUISystem;
 } // namespace rex::ui
 
 namespace ge::mouse
@@ -35,7 +34,7 @@ namespace ge::mouse
     double pitch; // + = look down (player+2140 grows downward)
   };
 
-  class MouseLook final : public rex::ui::WindowInputListener, public rex::ui::WindowListener
+  class MouseLook final
   {
   public:
     static MouseLook &Get();
@@ -43,12 +42,10 @@ namespace ge::mouse
     MouseLook(const MouseLook &) = delete;
     MouseLook &operator=(const MouseLook &) = delete;
 
-    // Call once, after the main window has opened. imgui is optional: when
-    // given, the mouse is handed back while an overlay wants it. overlay_open
-    // is optional too: while it returns true the pointer stays free, since a
-    // locked pointer can't reach an overlay to make it want the mouse.
-    void Attach(rex::ui::Window *window, rex::ui::ImGuiDrawer *imgui = nullptr,
-                std::function<bool()> overlay_open = nullptr);
+    // Call once, after the input and UI systems exist. While an overlay or
+    // dialog is open the pointer stays free, since a locked pointer can't
+    // reach it.
+    void Attach(rex::hid::IInputSystem &input, rex::ui::IUISystem &ui);
 
     // ge_mouse_look is on. Cheap; lets a hook skip its own work.
     bool Enabled() const;
@@ -61,52 +58,34 @@ namespace ge::mouse
 
     bool HoldForSnap(double min_counts);
 
-    // rex::ui::WindowInputListener
-    void OnMouseMove(rex::ui::MouseEvent &e) override;
-
-    // rex::ui::WindowListener
-    void OnLostFocus(rex::ui::UISetupEvent &) override;
-    void OnGotFocus(rex::ui::UISetupEvent &) override;
-    void OnClosing(rex::ui::UIEvent &) override;
-
   private:
     MouseLook() = default;
     ~MouseLook();
 
     enum class Phase
     {
-      kIdle,      // mnk owns the mouse
-      kHandoff,   // mnk told to let go, waiting for it to do so
-      kEngaging,  // capture request posted to the UI thread
-      kEngaged,   // pointer locked, deltas flowing
-      kReleasing, // release request posted to the UI thread
+      kIdle,    // mnk owns the mouse
+      kEngaged, // pointer locked for us, deltas flowing
     };
 
     using Clock = std::chrono::steady_clock;
-    using UiTask = std::function<void()>;
 
-    UiTask BeginReleaseLocked();
-    UiTask BeginEngageLocked();
+    // Call with mu_ held.
+    void EngageLocked();
+    void ReleaseLocked();
+    void DrainMotionLocked();
     Turn TakeTurnLocked(double extra_scale);
     bool OverlayWantsMouse() const;
 
-    // Call without mu_ held.
-    void Post(UiTask task);
-
     void WatchdogLoop();
 
-    rex::ui::Window *window_ = nullptr;
-    rex::ui::WindowedAppContext *ui_ = nullptr;
-    rex::ui::ImGuiDrawer *imgui_ = nullptr;
-    std::function<bool()> overlay_open_;
+    rex::hid::IInputSystem *input_ = nullptr;
+    rex::ui::IUISystem *ui_ = nullptr;
 
     mutable std::mutex mu_;
     Phase phase_ = Phase::kIdle;
-    bool has_focus_ = true;
-    // Set by the UI-thread engage task
-    bool captured_ = false;
-    rex::ui::Window::CursorVisibility saved_cursor_ = rex::ui::Window::CursorVisibility::kVisible;
-    Clock::time_point handoff_since_{};
+    // hid.mnk_mouse as it was before EngageLocked turned it off.
+    bool saved_mnk_mouse_ = false;
     Clock::time_point last_consume_{};
 
     double pending_dx_ = 0.0;

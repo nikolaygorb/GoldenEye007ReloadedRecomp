@@ -1,15 +1,14 @@
 #pragma once
 
-#include <functional>
-
 namespace rex::ui
 {
-  class Window;
+  class IUISystem;
 }
 
 namespace ge::third_person
 {
-  void Init(rex::ui::Window *window, std::function<bool()> overlay_open);
+  // Registers the V toggle listener with the UI system.
+  void Init(rex::ui::IUISystem &ui);
   void Shutdown();
   void Reset();
 } // namespace ge::third_person

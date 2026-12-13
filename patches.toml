@@ -47,11 +47,13 @@ address = 0x821FDD00
 name = "GeMouseLookAimAssist"
 registers = ["r31"]
 
-# Right after sub_82223208 (aim friction): r1+104/+108 = yaw/pitch rate (rad/s).
+# Right after sub_82223208 (aim friction): the stack slot at the original r1+104/+108 holds
+# the yaw/pitch rate (rad/s). The hook takes ctx, not r1: the hook call moves r1 under the
+# red zone first, so the hook adds rex::ppc::kRedZone back to reach the slot.
 [[midasm_hook]]
 address = 0x821FDD64
 name = "GeMouseLookYaw"
-registers = ["r31", "r1"]
+registers = ["r31", "ctx"]
 
 # The pitch clamp every path ends in: player+2140 is loaded and clamped right after.
 [[midasm_hook]]

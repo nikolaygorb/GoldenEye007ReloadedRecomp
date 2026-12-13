@@ -1,7 +1,7 @@
 #include "device_layout.h"
 #include "scene_probe.h"
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 
 REX_EXTERN(__imp__sub_82616530); // Vertex shader wrapper creation (wrapper, source).
 REX_EXTERN(__imp__sub_82616370); // Pixel shader wrapper creation.

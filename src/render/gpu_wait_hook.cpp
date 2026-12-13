@@ -5,9 +5,9 @@
 #include <chrono>
 #include <thread>
 
-#include <rex/hook.h>
+#include <rex/ppc/hook.h>
 
-#include "../game_cvars.h"
+#include "../game_settings.h"
 
 REX_EXTERN(__imp__sub_82678400);
 
@@ -29,7 +29,7 @@ REX_HOOK_RAW(sub_82678400)
   if (ctx.r3.u32 == 0)
     return;
 
-  switch (REXCVAR_GET(gpu_wait_mode))
+  switch (GetGameSettings().gpu_wait_mode.Get())
   {
   case kYield:
     std::this_thread::yield();

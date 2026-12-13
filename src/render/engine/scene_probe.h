@@ -1,9 +1,9 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
-namespace rex
+namespace rex::kernel
 {
-class Runtime;
+class TitleRuntime;
 }
 // GoldenEye scene producer: annotates the title's command stream with SDK scene
 // markers (rex/graphics/title_scene.h). All GoldenEye knowledge of the camera, the
@@ -14,7 +14,7 @@ namespace ge::engine::scene
 // while the SDK's consumer is on (a temporal upscaler, frame generation,
 // native_scene_frames, ge_engine_scene_stream), switched at the next
 // frame, or for a capture. Empty directory: no diagnostic files.
-void Initialize(rex::Runtime &runtime, const std::filesystem::path &directory);
+void Initialize(rex::kernel::TitleRuntime &runtime, const std::filesystem::path &directory);
 bool Enabled(); // Tracking (shader creation, swaps).
 bool Active();  // Markers or a trace this frame.
 void OnCreateShader(bool pixel, uint32_t source, uint32_t object);

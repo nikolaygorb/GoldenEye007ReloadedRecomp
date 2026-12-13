@@ -1,10 +1,8 @@
-#include <rex/cvar.h>
-#include <rex/logging.h>
+#include <rex/kernel/title_runtime.h>
+#include <rex/logging/log_category.h>
+#include <rex/ppc/call.h>
 #include <rex/ppc/context.h>
-#include <rex/runtime.h>
-#include <rex/system/xmemory.h>
-
-#include <rex/ppc/func.h>
+#include <rex/ppc/hook.h>
 
 #include <algorithm>
 #include <array>
@@ -14,23 +12,10 @@
 #include <cstring>
 #include <mutex>
 
+#include "../game_settings.h"
 #include "mouse_look.h"
 
 extern "C" REX_FUNC(__imp__sub_82217070);
-
-REXCVAR_DEFINE_BOOL(ge_mouse_zoom_scaling, true, "Mouse",
-                    "Scale mouse look with the camera's field of view, so zoomed aiming turns "
-                    "the picture by the same amount per mouse count")
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_DOUBLE(ge_mouse_zoom_sensitivity, 1.0, "Mouse",
-                      "Extra mouse look factor while zoomed in; the turn is already scaled to "
-                      "the FOV")
-    .range(0.01, 10.0)
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
-REXCVAR_DEFINE_BOOL(ge_mouse_look_log, false, "Mouse",
-                    "Log the mouse look hooks (first calls, then every 240th) - needs log_level "
-                    "info or lower")
-    .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
 namespace
 {
@@ -100,7 +85,8 @@ namespace
 
   uint8_t *Base()
   {
-    return rex::Runtime::instance()->memory()->virtual_membase();
+    rex::kernel::TitleRuntime *runtime = REX_RUNTIME();
+    return runtime ? runtime->GetMembase().GetBase() : nullptr;
   }
 
   float LoadFloat(uint32_t address)
@@ -124,7 +110,7 @@ namespace
   double ZoomScale(uint32_t player, double &fov_out)
   {
     fov_out = LoadFloat(player + kPlayerFov);
-    if (!REXCVAR_GET(ge_mouse_zoom_scaling))
+    if (!GetGameSettings().ge_mouse_zoom_scaling.Get())
     {
       return 1.0;
     }
@@ -138,7 +124,7 @@ namespace
     {
       return 1.0;
     }
-    return std::clamp(scale * REXCVAR_GET(ge_mouse_zoom_sensitivity), 0.02, 1.0);
+    return std::clamp(scale * GetGameSettings().ge_mouse_zoom_sensitivity.Get(), 0.02, 1.0);
   }
 } // namespace
 
@@ -171,7 +157,7 @@ void GeMouseLookAimAssist(PPCRegister &r31)
     player[kPlayerAimLock] = 0;
     player[kPlayerAimLockCached] = 0;
     player[kPlayerAimSnap] = 0;
-    if (REXCVAR_GET(ge_mouse_look_log))
+    if (GetGameSettings().ge_mouse_look_log.Get())
     {
       REXLOG_INFO("mouse look: player {:08X} aim {} ended by the mouse", r31.u32,
                   lock ? "lock" : "snap");
@@ -179,9 +165,11 @@ void GeMouseLookAimAssist(PPCRegister &r31)
   }
 }
 
-// 0x821FDD64, right after sub_82223208 (aim friction): r1+104 = yaw rate (rad/s), about to
-// be stored into the angular velocity.
-void GeMouseLookYaw(PPCRegister &r31, PPCRegister &r1)
+// 0x821FDD64, right after sub_82223208 (aim friction): the stack slot at the original
+// r1+104 = yaw rate (rad/s), about to be stored into the angular velocity. The hook call
+// moves r1 under the red zone before calling us, so the r1 we see is the original one minus
+// rex::ppc::kRedZone; add it back to reach the game's stack slot.
+void GeMouseLookYaw(PPCRegister &r31, PPCContext &ctx)
 {
   g_pitch_pending = false;
   auto &look = ge::mouse::MouseLook::Get();
@@ -214,7 +202,9 @@ void GeMouseLookYaw(PPCRegister &r31, PPCRegister &r1)
   // Only for the turn animation; the integrator hook makes the rotation exact.
   const double dt = LoadFloat(player + kPlayerDeltaTime);
   const float rate = dt > 1e-4 && dt < 0.5 ? static_cast<float>(turn->yaw / dt) : 0.0f;
-  const uint32_t rate_address = r1.u32 + kStackYawRate;
+  // The hook call moved r1 under the red zone; undo it to reach the game's stack slot.
+  const uint32_t rate_address =
+      static_cast<uint32_t>(ctx.r1.u64 + rex::ppc::kRedZone) + kStackYawRate;
   const float rate_in = LoadFloat(rate_address);
   const float rate_out = rate_in + rate;
   StoreFloat(rate_address, rate_out);
@@ -229,7 +219,7 @@ void GeMouseLookYaw(PPCRegister &r31, PPCRegister &r1)
   g_pending_pitch = turn->pitch;
   g_pitch_pending = true;
 
-  if (REXCVAR_GET(ge_mouse_look_log) && (g_log_counter++ < 30 || g_log_counter % 240 == 0))
+  if (GetGameSettings().ge_mouse_look_log.Get() && (g_log_counter++ < 30 || g_log_counter % 240 == 0))
   {
     REXLOG_INFO("mouse look: player {:08X} dt {:.4f} fov {:.1f} zoom {:.2f} turn y={:.4f} "
                 "p={:.4f} yaw rate {:.3f} -> {:.3f} pitch {:.3f}",

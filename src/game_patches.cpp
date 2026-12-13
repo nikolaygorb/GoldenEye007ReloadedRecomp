@@ -9,7 +9,7 @@
 
 #include <rex/ppc/context.h>
 
-#include "game_cvars.h"
+#include "game_settings.h"
 
 namespace
 {
@@ -22,13 +22,13 @@ namespace
 // 8248CB40: beq cr6,0x8248d8f8 -> b 0x8248d8f8 (skips the lens flare draw)
 bool DisableLensFlaresHook()
 {
-  return REXCVAR_GET(disable_lens_flares);
+  return GetGameSettings().disable_lens_flares.Get();
 }
 
 // 8240EF40: li r9,4 -> li r9,0x10
 void AnisotropicFilteringR9Hook(PPCRegister &r9)
 {
-  if (REXCVAR_GET(anisotropic_filtering_16x))
+  if (GetGameSettings().anisotropic_filtering_16x.Get())
   {
     r9.s64 = kMaxAnisotropy;
   }
@@ -37,7 +37,7 @@ void AnisotropicFilteringR9Hook(PPCRegister &r9)
 // 826139F4: lbz r5,27(r28) -> li r5,0x10
 void AnisotropicFilteringR5Hook(PPCRegister &r5)
 {
-  if (REXCVAR_GET(anisotropic_filtering_16x))
+  if (GetGameSettings().anisotropic_filtering_16x.Get())
   {
     r5.s64 = kMaxAnisotropy;
   }
@@ -45,5 +45,5 @@ void AnisotropicFilteringR5Hook(PPCRegister &r5)
 
 bool SkipIntroMoviesHook(PPCRegister &r27)
 {
-  return REXCVAR_GET(skip_intro_movies) && r27.u32 == kBootMoviesDoneCallback;
+  return GetGameSettings().skip_intro_movies.Get() && r27.u32 == kBootMoviesDoneCallback;
 }
