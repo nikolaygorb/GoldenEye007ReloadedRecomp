@@ -1,7 +1,13 @@
 #include "device_layout.h"
 #include "scene_probe.h"
 
+#include <chrono>
+
 #include <rex/hook.h>
+#include <rex/thread.h>
+
+#include "../../game_cvars.h"
+#include "../aspect_ratio.h"
 
 REX_EXTERN(__imp__sub_82616530); // Vertex shader wrapper creation (wrapper, source).
 REX_EXTERN(__imp__sub_82616370); // Pixel shader wrapper creation.
@@ -28,6 +34,20 @@ struct ResolveSite
 thread_local ResolveSite resolve_site;
 
 uint32_t Load32(const uint8_t *base, uint32_t address) { return ge::engine::Be32(base + address); }
+
+void PaceFrame()
+{
+  using Clock = std::chrono::steady_clock;
+  thread_local Clock::time_point previous{};
+  if (previous != Clock::time_point{})
+  {
+    const auto period = std::chrono::nanoseconds{1'000'000'000 / ge::TargetFrameRate()};
+    const auto remaining = std::chrono::ceil<std::chrono::microseconds>(previous + period - Clock::now());
+    if (remaining > std::chrono::microseconds::zero())
+      rex::thread::Sleep(remaining);
+  }
+  previous = Clock::now();
+}
 } // namespace
 
 REX_HOOK_RAW(sub_82616530)
@@ -94,6 +114,8 @@ REX_HOOK_RAW(sub_8267FB78)
 }
 REX_HOOK_RAW(sub_8267D888)
 {
+  PaceFrame();
+  ge::aspect::Update(base);
   const uint32_t device = ctx.r3.u32;
   if (scene::Active())
     scene::BeforeSwap(device);

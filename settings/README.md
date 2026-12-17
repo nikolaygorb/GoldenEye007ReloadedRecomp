@@ -101,6 +101,34 @@ comments and order stay. Its rows are the SDK's common ones plus this game's
 in [`launcher/launcher.toml`](../launcher/launcher.toml) (lens flares, 16x
 filtering, native mouse look). A key it doesn't show is never touched.
 
+## PC Settings in the game
+
+**PC Settings** sits after **Options** in the main menu and the campaign
+pause menu. It is available when the game is running with the Native renderer
+and both `hardware.toml` and `mapping.toml` are present and valid. **Exit
+Game** is the last main-menu item and works independently of PC Settings.
+
+Display, Graphics, Controls and Game use the same setting definitions as the
+Launcher. Language is under Game. Controls includes keyboard and mouse
+bindings, while the gamepad driver stays in the Launcher. Open a binding to
+replace, add or clear its keys. Escape cancels capture; Delete clears it.
+Controller mappings accept lists and modifiers. Standalone hotkeys such as
+Third person accept one keyboard key only.
+
+In the main and pause menus and their submenus, move the mouse to highlight a
+row and left-click to select it. Right-click goes back, the wheel moves through
+the list, and Shift + wheel adjusts the selected value. In the game's split
+option rows, click the left or right side of the value to adjust it one step.
+You can also click action prompts such as **Back** and the buttons in
+confirmation dialogs. Set **Mouse in menus** under Controls to turn this off.
+
+Use **Apply Changes** to save edits to the appropriate TOML. Rows marked
+**[R]** take effect after restarting the game. **Restart Pending** means a
+saved value differs from what this run uses. Command-line and environment
+overrides stay in effect and cannot be changed through this menu.
+The frame rate limit also takes effect after a restart, when the guest vblank
+rate is initialized.
+
 ## Caveat: the in-game Settings overlay writes to `hardware.toml`
 
 The SDK's built-in Settings overlay's "Save to config" button writes *every*
@@ -160,11 +188,12 @@ Main keys. "Value" is what the checked-in file sets; where the compiled value us
 | `monitor` | int | `0` | Host monitor index for fullscreen. |
 | `resolution` | string | `"1920x1080"` | One setting for both the video mode reported to the game (affects the game's own UI scale/aspect logic) and the window size: `""` (the title's own), `720p`, `1080p`, `1440p`, `4k` or `WIDTHxHEIGHT`. `window_width` / `window_height` override the window size from it. What the game renders at is `resolution_scale`. |
 | `present_letterbox` | bool | `true` | Letterbox instead of stretch when window and guest aspect ratios differ. |
+| `display_aspect` | string | `"auto"` | Ultrawide (SDK setting, launcher and **PC Settings > Display**): `auto` follows the window's or display's shape, so an ultrawide screen shows more at the sides; `original` keeps 16:9; or a ratio such as `21:9`, `43:18`, `32:9`. Limited to 16:9-32:9; a 16:9 screen keeps the original picture. The game draws for it through its own screen-aspect logic (the one it used for 4:3 TVs): the camera keeps its vertical FOV, HUD, menus and movies keep their 16:9 layout in the centre unstretched, and 2D layers that cover the 16:9 screen (blood, fills, backdrops) are stretched to the full width. Hooks in [`src/render/aspect_ratio.cpp`](../src/render/aspect_ratio.cpp). Restart after changing it. |
 | `d3d12_debug` | bool | `false` | D3D12 debug layer. Leave off - noticeably slower. |
 | `d3d11_*` | | | Direct3D 11 backend settings (`d3d11_adapter`, `d3d11_feature_level`, `d3d11_block_compressed_textures`, `d3d11_resolve_into_textures`, `d3d11_debug`); used only with `graphics_backend = "d3d11"`. `d3d11_feature_level` isn't in the file, so the highest level is used; `"11_0"` caps the backend at 11.0 even on 11.1 GPUs (memexport draws are then skipped). See [`faq.md`](faq.md#direct3d-11-experimental). |
 | `native_memory` | bool | `true` (not in the file) | Runs the game's own XDK `memcpy` / `memset` / `memmove` (`sub_82711B60`, `sub_827130B0`, `sub_82711A00`) as host code, falling back to the recompiled routine where the host version would differ. Defined by `REX_NATIVE_MEMORY_HOOKS` in [`src/render/native_memory_hook.cpp`](../src/render/native_memory_hook.cpp). `false` to rule it out when chasing a memory bug. |
 | `user_language` | int | `1` | Game language (Xbox locale ID, `1`-`12`, see the comment in [`hardware.toml`](hardware.toml)). SDK cvar, no hook needed: the game's own `XGetLanguage` (`sub_8265D7E8`) reads it through `ExGetXConfigSetting(XCONFIG_USER_LANGUAGE)`, and `sub_82392888` maps it to the game's language index. Values outside `1`-`12` fall back to English. Restart after changing it. |
-| `gpu_wait_mode` | int | `1` | Render thread wait for GPU command-buffer space: `0` busy spin (original), `1` yield, `2` sleep 200us. Hook in [`src/render/gpu_wait_hook.cpp`](../src/render/gpu_wait_hook.cpp). |
+| `gpu_wait_mode` | int | `1` | Render thread wait for GPU command-buffer space: `0` busy spin (original), `1` yield, `2` sleep 200us, `3` 64 CPU pauses (stays on the core, sees the free space soonest). Hook in [`src/render/gpu_wait_hook.cpp`](../src/render/gpu_wait_hook.cpp). |
 | `dev_debug_runtime` | bool | `false` | Stub sweep and missing-function scan at startup (`logs/stub_sweep.txt`, `logs/missed_functions.txt`). Stubs silently swallow calls to unknown code, so turn it off when chasing crashes. |
 | `unregistered_function_log` | string | `"unregistered_functions.txt"` | Appends each guest address called without a recompiled function to this file, as a `[functions]` entry for the manifest. SDK default `""` (off). |
 | `trace_gpu_prefix` | string | `"traces"` | Folder for GPU frame traces recorded with the `bind_gpu_trace` hotkey (F10); `""` turns recording off. Developer tool, see the SDK's `docs/gpu-traces.md`. |
@@ -185,8 +214,9 @@ Main keys. "Value" is what the checked-in file sets; where the compiled value us
 | `guide_button` | bool | `true` | Whether the controller Guide/PS button is routed to the guest. |
 | `mnk_mode` | bool | `true` | Enables keyboard-as-controller input, merged in alongside any physical gamepad (see below). |
 | `mnk_mouse` | bool | `true` | Routes mouse movement to the right stick when `mnk_mode` is on. Off means the right stick only comes from the `keybind_rstick_*` keys. |
-| `mnk_sensitivity` | double | `1.0` | Mouse sensitivity for the right stick, range `0.01`-`10.0`. With `ge_mouse_look` on it only applies where native mouse look doesn't run (menus, cutscenes). |
+| `mnk_sensitivity` | double | `1.0` | Mouse sensitivity for the emulated right stick, range `0.01`-`10.0`. Applies when neither native mouse look nor the menu pointer is active. |
 | `ge_mouse_look` | bool | `true` | Native mouse look: on foot and on mounted guns the mouse turns the camera directly, skipping the game's stick dead zone, response curve and aim friction. Hooks in [`src/mouse/mouse_look_hook.cpp`](../src/mouse/mouse_look_hook.cpp). Needs `mnk_mode` and `mnk_mouse`. |
+| `ge_mouse_menu_pointer` | bool | `true` | Enable the pointer in the main and pause menus and their submenus when `mnk_mode` is on. |
 | `ge_mouse_free_look` | bool | `true` | Free look: where the game turns Bond's head instead of his body (car sections, ladders), the mouse moves the head directly within the game's own limits, and it stays where it is left instead of drifting back to the centre. A gamepad stick keeps the game's behaviour. [`src/mod/free_look.cpp`](../src/mod/free_look.cpp). Needs `ge_mouse_look`. |
 | `ge_mouse_sensitivity` | double | `1.8` | Native mouse look: camera turn per mouse count = 0.022 deg x this. Range `0.01`-`100.0`, built-in default `2.0`. Independent of the in-game sensitivity option. |
 | `ge_mouse_invert_x` / `ge_mouse_invert_y` | bool | `false` | Invert native mouse look axes. The in-game Invert option doesn't apply to it. |

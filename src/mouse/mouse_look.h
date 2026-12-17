@@ -14,6 +14,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -27,6 +28,7 @@ namespace rex::ui
 
 namespace ge::mouse
 {
+  inline constexpr auto kMenuPointerTimeout = std::chrono::milliseconds(200);
 
   // Radians, in the look hooks' convention.
   struct Turn
@@ -43,14 +45,15 @@ namespace ge::mouse
     MouseLook(const MouseLook &) = delete;
     MouseLook &operator=(const MouseLook &) = delete;
 
-    // Call once, after the main window has opened. imgui is optional: when
+    // Call on the UI thread after the main window has opened. imgui is optional: when
     // given, the mouse is handed back while an overlay wants it. overlay_open
     // is optional too: while it returns true the pointer stays free, since a
     // locked pointer can't reach an overlay to make it want the mouse.
     void Attach(rex::ui::Window *window, rex::ui::ImGuiDrawer *imgui = nullptr,
                 std::function<bool()> overlay_open = nullptr);
+    void Detach();
 
-    // ge_mouse_look is on. Cheap; lets a hook skip its own work.
+    // Lets a hook skip its own work when ge_mouse_look is off.
     bool Enabled() const;
 
     // Called by the look hook once per look update (guest thread). Drives the
@@ -61,6 +64,10 @@ namespace ge::mouse
 
     bool HoldForSnap(double min_counts);
 
+    // The guest renews the claim while its menu is accepting input.
+    void KeepMenuPointer();
+    bool CanUseMenuPointer() const;
+
     // rex::ui::WindowInputListener
     void OnMouseMove(rex::ui::MouseEvent &e) override;
 
@@ -68,6 +75,8 @@ namespace ge::mouse
     void OnLostFocus(rex::ui::UISetupEvent &) override;
     void OnGotFocus(rex::ui::UISetupEvent &) override;
     void OnClosing(rex::ui::UIEvent &) override;
+    // An in-game quit destroys the window without closing it.
+    void OnDestroying(rex::ui::UIEvent &e) override { OnClosing(e); }
 
   private:
     MouseLook() = default;
@@ -101,6 +110,7 @@ namespace ge::mouse
     std::function<bool()> overlay_open_;
 
     mutable std::mutex mu_;
+    uint64_t window_generation_ = 0;
     Phase phase_ = Phase::kIdle;
     bool has_focus_ = true;
     // Set by the UI-thread engage task
@@ -108,6 +118,7 @@ namespace ge::mouse
     rex::ui::Window::CursorVisibility saved_cursor_ = rex::ui::Window::CursorVisibility::kVisible;
     Clock::time_point handoff_since_{};
     Clock::time_point last_consume_{};
+    Clock::time_point menu_pointer_until_{};
 
     double pending_dx_ = 0.0;
     double pending_dy_ = 0.0;

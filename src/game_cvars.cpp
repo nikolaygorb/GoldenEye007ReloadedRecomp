@@ -1,6 +1,9 @@
 #include "game_cvars.h"
 #include "fov/fov.h"
 
+#include <algorithm>
+#include <charconv>
+
 REXCVAR_DEFINE_STRING(graphics_backend, "any", "GPU",
                       "Graphics API backend: any, d3d12, d3d11 (experimental), vulkan")
     .allowed({"any", "d3d12", "d3d11", "vulkan"});
@@ -13,6 +16,28 @@ REXCVAR_DEFINE_BOOL(anisotropic_filtering_16x, false, "Graphics",
 
 REXCVAR_DEFINE_BOOL(skip_intro_movies, false, "Game",
                     "Skip the Activision / Eurocom / MGM logo movies at startup");
+
+REXCVAR_DEFINE_STRING(ge_target_fps, "60", "Gameplay", "Maximum game frame rate (FPS)")
+    .allowed({"30", "60", "100", "120", "144", "240"})
+    .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+
+namespace
+{
+constinit int target_frame_rate = 60;
+}
+
+int ge::TargetFrameRate() { return target_frame_rate; }
+
+void ge::InitializeFrameRate()
+{
+    const auto setting = rex::cvar::GetFlagByName("ge_target_fps");
+    int fps = 60;
+    const auto end = setting.data() + setting.size();
+    const auto result = std::from_chars(setting.data(), end, fps);
+    target_frame_rate = result.ec == std::errc{} && result.ptr == end ? std::clamp(fps, 30, 240) : 60;
+    if (rex::cvar::GetFlagSource("guest_vblank_rate") == rex::cvar::Source::kDefault)
+        rex::cvar::SetFlagByName("guest_vblank_rate", std::to_string(std::max(60, target_frame_rate)));
+}
 
 REXCVAR_DEFINE_DOUBLE(ge_fov_scale, 1.0, "Gameplay",
                       "Field of view: multiply the gameplay camera's view height by this "
@@ -47,8 +72,9 @@ REXCVAR_DEFINE_DOUBLE(ge_tp_offset_z, -3.0, "Gameplay",
 
 REXCVAR_DEFINE_INT32(gpu_wait_mode, 1, "Performance",
                      "Pause between polls while the game waits for free command-buffer space: "
-                     "0 = busy spin (original), 1 = yield the core, 2 = sleep 200us")
-    .range(0, 2)
+                     "0 = busy spin (original), 1 = yield the core, 2 = sleep 200us, "
+                     "3 = 64 CPU pauses (stays on the core, sees the free space soonest)")
+    .range(0, 3)
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 
 REXCVAR_DEFINE_BOOL(dev_debug_runtime, false, "Debug",

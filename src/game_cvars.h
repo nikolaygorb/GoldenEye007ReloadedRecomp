@@ -21,3 +21,9 @@ REXCVAR_DECLARE(bool, dev_debug_runtime);
 REXCVAR_DECLARE(bool, ge_mouse_free_look);
 REXCVAR_DECLARE(bool, ge_mouse_zoom_scaling);
 REXCVAR_DECLARE(double, ge_mouse_zoom_sensitivity);
+
+namespace ge
+{
+int TargetFrameRate();
+void InitializeFrameRate();
+}

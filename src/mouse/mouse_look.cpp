@@ -16,8 +16,8 @@
 REXCVAR_DEFINE_BOOL(ge_mouse_look, true, "Mouse",
                     "Native mouse look: mouse motion turns the camera directly (1:1, no dead "
                     "zone, response curve or aim friction) instead of emulating the right stick. "
-                    "Where no look hook runs (menus, cutscenes) the stick emulation stays "
-                    "in charge. Needs mnk_mode and mnk_mouse")
+                    "Stick emulation takes over when neither native mouse look nor the menu "
+                    "pointer uses the mouse. Needs mnk_mode and mnk_mouse")
     .lifecycle(rex::cvar::Lifecycle::kHotReload);
 REXCVAR_DEFINE_DOUBLE(ge_mouse_sensitivity, 2.0, "Mouse",
                       "Mouse look sensitivity: camera turn per mouse count = 0.022 deg x this "
@@ -90,6 +90,7 @@ namespace ge::mouse
       ui_ = &window->app_context();
       imgui_ = imgui;
       overlay_open_ = std::move(overlay_open);
+      watchdog_stop_ = false;
       // Assumed focused until told otherwise, like the mnk driver does: the
       // window may not report its state yet and a focus event may never come.
       has_focus_ = true;
@@ -99,9 +100,63 @@ namespace ge::mouse
     watchdog_ = std::thread([this] { WatchdogLoop(); });
   }
 
+  void MouseLook::Detach()
+  {
+    rex::ui::Window *window;
+    bool captured;
+    rex::ui::Window::CursorVisibility restore_to;
+    {
+      std::lock_guard lock(mu_);
+      if (!window_) return;
+      window = std::exchange(window_, nullptr);
+      ++window_generation_;
+      captured = std::exchange(captured_, false);
+      restore_to = saved_cursor_;
+      phase_ = Phase::kIdle;
+      has_focus_ = false;
+      pending_dx_ = pending_dy_ = 0.0;
+      menu_pointer_until_ = {};
+      ui_ = nullptr;
+      imgui_ = nullptr;
+      overlay_open_ = {};
+      watchdog_stop_ = true;
+    }
+    watchdog_cv_.notify_all();
+    if (watchdog_.joinable()) watchdog_.join();
+    window->RemoveInputListener(this);
+    window->RemoveListener(this);
+    if (captured)
+    {
+      window->SetRelativeMouseMode(false);
+      window->ReleaseMouse();
+      window->SetCursorVisibility(restore_to);
+    }
+    rex::input::mnk::SetMouseLookActive(true);
+  }
+
   bool MouseLook::Enabled() const
   {
-    return REXCVAR_GET(ge_mouse_look);
+    return REXCVAR_QUERY(bool, ge_mouse_look);
+  }
+
+  void MouseLook::KeepMenuPointer()
+  {
+    UiTask task;
+    {
+      std::lock_guard lock(mu_);
+      if (!window_) return;
+      menu_pointer_until_ = Clock::now() + kMenuPointerTimeout;
+      rex::input::mnk::SetMouseLookActive(false);
+      task = BeginReleaseLocked();
+    }
+    Post(std::move(task));
+  }
+
+  bool MouseLook::CanUseMenuPointer() const
+  {
+    std::lock_guard lock(mu_);
+    return window_ && phase_ == Phase::kIdle && has_focus_ && Clock::now() < menu_pointer_until_ &&
+           !OverlayWantsMouse();
   }
 
   void MouseLook::OnMouseMove(rex::ui::MouseEvent &e)
@@ -132,26 +187,7 @@ namespace ge::mouse
     has_focus_ = true;
   }
 
-  void MouseLook::OnClosing(rex::ui::UIEvent &)
-  {
-    bool give_back = false;
-    {
-      std::lock_guard lock(mu_);
-      // The window is going away with its capture; nothing to undo on it, only
-      // the mnk driver to hand the mouse back to.
-      give_back = phase_ != Phase::kIdle;
-      phase_ = Phase::kIdle;
-      captured_ = false;
-      window_ = nullptr;
-      ui_ = nullptr;
-      watchdog_stop_ = true;
-    }
-    watchdog_cv_.notify_all();
-    if (give_back)
-    {
-      rex::input::mnk::SetMouseLookActive(true);
-    }
-  }
+  void MouseLook::OnClosing(rex::ui::UIEvent &) { Detach(); }
 
   bool MouseLook::OverlayWantsMouse() const
   {
@@ -161,12 +197,12 @@ namespace ge::mouse
   MouseLook::UiTask MouseLook::BeginEngageLocked()
   {
     phase_ = Phase::kEngaging;
-    return [this]
+    return [this, generation = window_generation_]
     {
       rex::ui::Window *window = nullptr;
       {
         std::lock_guard lock(mu_);
-        if (phase_ != Phase::kEngaging)
+        if (generation != window_generation_ || phase_ != Phase::kEngaging)
         {
           return; // released again before this ran
         }
@@ -209,13 +245,14 @@ namespace ge::mouse
       return {};
     }
     phase_ = Phase::kReleasing;
-    return [this]
+    return [this, generation = window_generation_]
     {
       rex::ui::Window *window = nullptr;
       bool captured = false;
       auto restore_to = rex::ui::Window::CursorVisibility::kVisible;
       {
         std::lock_guard lock(mu_);
+        if (generation != window_generation_) return;
         window = window_;
         captured = captured_;
         restore_to = saved_cursor_;
@@ -231,9 +268,8 @@ namespace ge::mouse
         captured_ = false;
         pending_dx_ = pending_dy_ = 0.0;
         phase_ = Phase::kIdle;
+        rex::input::mnk::SetMouseLookActive(Clock::now() >= menu_pointer_until_);
       }
-      // Only now: mnk re-captures on its next poll, after the pointer is free.
-      rex::input::mnk::SetMouseLookActive(true);
     };
   }
 
@@ -243,23 +279,8 @@ namespace ge::mouse
     {
       return;
     }
-    rex::ui::WindowedAppContext *ui;
-    {
-      std::lock_guard lock(mu_);
-      ui = ui_;
-    }
-    if (ui && ui->CallInUIThreadDeferred(std::move(task)))
-    {
-      return;
-    }
-    // No UI thread to run it on (shutting down): there is no window state left
-    // worth undoing, just give the mouse back to mnk.
-    {
-      std::lock_guard lock(mu_);
-      phase_ = Phase::kIdle;
-      captured_ = false;
-    }
-    rex::input::mnk::SetMouseLookActive(true);
+    std::lock_guard lock(mu_);
+    if (ui_) ui_->CallInUIThreadDeferred(std::move(task));
   }
 
   void MouseLook::WatchdogLoop()
@@ -271,6 +292,11 @@ namespace ge::mouse
       if (watchdog_stop_)
       {
         break;
+      }
+      if (menu_pointer_until_ != Clock::time_point{} && Clock::now() >= menu_pointer_until_)
+      {
+        menu_pointer_until_ = {};
+        if (phase_ == Phase::kIdle) rex::input::mnk::SetMouseLookActive(true);
       }
       if (phase_ != Phase::kIdle && phase_ != Phase::kReleasing &&
           Clock::now() - last_consume_ > kConsumerTimeout)
@@ -293,7 +319,8 @@ namespace ge::mouse
       last_consume_ = now;
 
       const bool want =
-          REXCVAR_GET(ge_mouse_look) && window_ && has_focus_ && !OverlayWantsMouse();
+          window_ && has_focus_ && now >= menu_pointer_until_ && Enabled() &&
+          !OverlayWantsMouse();
       if (!want)
       {
         task = BeginReleaseLocked();
@@ -339,7 +366,7 @@ namespace ge::mouse
   bool MouseLook::HoldForSnap(double min_counts)
   {
     std::lock_guard lock(mu_);
-    if (phase_ != Phase::kEngaged || !REXCVAR_GET(ge_mouse_look) || !window_ || !has_focus_ ||
+    if (phase_ != Phase::kEngaged || !window_ || !has_focus_ || !Enabled() ||
         OverlayWantsMouse())
     {
       return false;
@@ -355,10 +382,10 @@ namespace ge::mouse
     pending_dx_ = pending_dy_ = 0.0;
 
     const double radians_per_count =
-        REXCVAR_GET(ge_mouse_sensitivity) * kDegreesPerCount * kRadiansPerDegree * extra_scale;
-    const double x_sign = REXCVAR_GET(ge_mouse_invert_x) ? -1.0 : 1.0;
+        REXCVAR_QUERY(double, ge_mouse_sensitivity) * kDegreesPerCount * kRadiansPerDegree * extra_scale;
+    const double x_sign = REXCVAR_QUERY(bool, ge_mouse_invert_x) ? -1.0 : 1.0;
     // Pointer y grows downward, and so does the game's pitch.
-    const double y_sign = REXCVAR_GET(ge_mouse_invert_y) ? -1.0 : 1.0;
+    const double y_sign = REXCVAR_QUERY(bool, ge_mouse_invert_y) ? -1.0 : 1.0;
 
     const double yaw = dx * radians_per_count * x_sign;
     const double pitch = dy * radians_per_count * y_sign;

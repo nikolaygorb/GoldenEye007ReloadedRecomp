@@ -39,7 +39,21 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/physics_timing.cpp
     src/mouse/mouse_look.cpp
     src/mouse/mouse_look_hook.cpp
+    src/settings/catalog.cpp
+    src/settings/config_rollback.cpp
+    src/settings/input/capture.cpp
+    src/settings/pages.cpp
+    src/settings/session.cpp
+    src/settings/persistence.cpp
+    src/settings/enginex/hooks.cpp
+    src/settings/enginex/main_menu.cpp
+    src/settings/enginex/menu_pointer.cpp
+    ${REXSDK_DIR}/src/launcher/launcher_manifest.cpp
+    ${REXSDK_DIR}/src/launcher/launcher_settings.cpp
+    ${REXSDK_DIR}/src/launcher/launcher_bindings.cpp
+    src/render/aspect_ratio.cpp
     src/render/gpu_wait_hook.cpp
+    src/render/post_effects.cpp
     src/render/engine/engine.cpp
     src/render/engine/scene_probe.cpp
     src/render/engine/render_hooks.cpp
@@ -58,6 +72,10 @@ else()
 endif()
 
 rexglue_setup_target(goldeneye007reloadedrecomp GPU_PLUGINS xenos native)
+target_link_libraries(goldeneye007reloadedrecomp PRIVATE fmt::fmt)
+target_include_directories(goldeneye007reloadedrecomp PRIVATE
+    ${REXSDK_DIR}/src/launcher
+    ${REXSDK_DIR}/thirdparty/renderdoc)
 
 # Stage updated plugin/runtime DLLs even when the executable did not relink.
 add_custom_target(ge_stage_runtime

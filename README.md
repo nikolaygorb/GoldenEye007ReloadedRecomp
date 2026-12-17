@@ -26,6 +26,8 @@ is translated into C++ and compiled. There is no emulator.
   FSR/XeSS/DLSS super resolution and FSR 3/DLSS frame generation.
 - A launcher (`goldeneye007reloadedrecomp_launcher.exe`) to pick the main
   settings and start the game.
+- Ultrawide support, a **PC Settings** menu inside the game and mouse control
+  in the game's menus (see [PC features](#pc-features)).
 
 ## Project completion
 
@@ -110,6 +112,25 @@ crashes. Its page for this game (name, colours, wordmark, the Game and
 Controls rows) is [`launcher/launcher.toml`](launcher/launcher.toml); the
 format is described in the SDK's `docs/launcher.md`.
 
+## PC features
+
+- **Ultrawide**: on screens wider than 16:9 (up to 32:9) the camera shows more
+  at the sides. The HUD, menus and movies keep their 16:9 shape in the centre,
+  and full-screen effects such as the blood overlay cover the whole screen. On
+  by default: `display_aspect = "auto"` in `hardware.toml` follows the screen,
+  `"original"` keeps 16:9. Restart the game after changing it.
+- **PC Settings**: a menu after **Options** in the main and campaign pause
+  menus, with Display, Graphics, Controls (including keyboard and mouse
+  bindings) and Game pages. **Apply Changes** saves to the config files; rows
+  marked **[R]** need a restart. It requires the `native` renderer. The main
+  menu also has **Exit Game**.
+- **Mouse in menus**: point and left-click in the main and pause menus and
+  their submenus, right-click to go back, scroll to move through the list, and
+  hold Shift while scrolling to change a value. Turn it off with **Mouse in
+  menus** under Controls.
+
+Details are in [`settings/README.md`](settings/README.md#pc-settings-in-the-game).
+
 ## Mods
 
 Optional gameplay mods are available on the launcher's **Game** page:
@@ -135,21 +156,12 @@ CLI flags and `REX_*` environment variables override them.
 
 | File | What it covers |
 |---|---|
-| `hardware.toml` | renderer (`gpu_plugin`: `native`, `xenos`; `graphics_backend`: `any`, `d3d12`, `vulkan`, `d3d11`), upscaling, window, `gpu_wait_mode`, language (`user_language`), local players for split-screen (`max_local_users`, `keyboard_own_player`), patches (`disable_lens_flares`, `anisotropic_filtering_16x`) |
-| `mapping.toml` | input backend, keyboard and mouse |
+| `hardware.toml` | renderer (`gpu_plugin`: `native`, `xenos`; `graphics_backend`: `any`, `d3d12`, `vulkan`, `d3d11`), upscaling, window, ultrawide (`display_aspect`), `gpu_wait_mode`, language (`user_language`), local players for split-screen (`max_local_users`, `keyboard_own_player`), patches (`disable_lens_flares`, `anisotropic_filtering_16x`) |
+| `mapping.toml` | input backend, keyboard and mouse, mouse in menus (`ge_mouse_menu_pointer`) |
 
 All SDK rendering options are described in [`settings/faq.md`](settings/faq.md).
 
 ## Development notes
-
-Native scene diagnostics use [`scripts/capture_render_scene.ps1`](scripts/capture_render_scene.ps1).
-`-Build` selects an existing executable folder; the script never builds.
-Use `-Upscaler fsr3 -Upscale -Scale 2` for SR (`xess` and `dlss` also supported)
-and add `-FrameGeneration -FgProvider fsr3` for FG (`dlss` also supported).
-For captures, change `ge_engine_capture_request`
-from 0 to 1 in F4, then close F4. Reports go to `out/engine-scene/<run>`;
-`-NoImages` keeps reports without GPU image readback. Keep the executable,
-native plugin and runtime from the same SDK build (scene protocol 5).
 
 - Set `dev_debug_runtime = true` to stub every unknown function and log
   missing ones to `logs/stub_sweep.txt` and `logs/missed_functions.txt`.

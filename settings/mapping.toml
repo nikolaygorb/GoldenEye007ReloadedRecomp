@@ -35,9 +35,10 @@ mnk_sensitivity = 1.0
 
 # Native mouse look (src/mouse/mouse_look_hook.cpp): on foot and on mounted guns
 # the mouse turns the camera directly - 1:1, without the game's stick dead zone,
-# response curve (acceleration) and aim friction. Elsewhere (menus, cutscenes)
-# the mouse falls back to the emulated right stick above (mnk_sensitivity).
+# response curve (acceleration) and aim friction. The emulated right stick
+# takes over when neither native mouse look nor the menu pointer is active.
 ge_mouse_look = true
+ge_mouse_menu_pointer = true
 # Free look (src/mod/free_look.cpp): where the game turns Bond's head instead of
 # his body - car sections, ladders - the mouse moves the head directly within
 # the game's limits, and it stays where it is left instead of drifting back.

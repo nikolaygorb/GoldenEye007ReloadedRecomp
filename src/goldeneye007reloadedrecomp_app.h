@@ -19,6 +19,7 @@
 #include "mouse/mouse_look.h"
 #include "mod/third_person.h"
 #include "render/engine/engine.h"
+#include "settings/enginex/main_menu.h"
 #include "utils.h"
 
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
@@ -40,6 +41,7 @@ public:
   void OnPreSetup(rex::RuntimeConfig &config) override
   {
     debug_tools::InstallCrashLogger();
+    ge::InitializeFrameRate();
 
     std::string backend = REXCVAR_GET(graphics_backend);
     if (backend != "any" && !config.gpu_plugin.empty())
@@ -57,6 +59,7 @@ public:
   void OnPostSetup() override
   {
     utils::LoadSettingsFiles();
+    ge::enginex::AttachMainMenu(window());
 
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS
     // SDK exposes the perf_log_csv cvar but never wires it up; do it here so
@@ -98,6 +101,8 @@ public:
 
   void OnShutdown() override
   {
+    ge::mouse::MouseLook::Get().Detach();
+    ge::enginex::ShutdownMainMenu();
     ge::third_person::Shutdown();
     ge::fov::Shutdown();
     ge::engine::Shutdown();
@@ -108,6 +113,8 @@ public:
 
   void OnPreTerminateTitle() override
   {
+    ge::mouse::MouseLook::Get().Detach();
+    ge::enginex::ShutdownMainMenu();
     ge::third_person::Reset();
     ge::engine::Shutdown();
 #ifdef REXGLUE_ENABLE_PERF_COUNTERS

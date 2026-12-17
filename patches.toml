@@ -6,6 +6,60 @@ address = 0x820D0904
 name = "GePhysicsElapsed"
 registers = ["f31"]
 
+[[midasm_hook]]
+address = 0x8217BF14
+name = "GePcMenuBuildMain"
+registers = ["r30"]
+
+[[midasm_hook]]
+address = 0x82176980
+name = "GeMenuPointer"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x82180B0C
+name = "GeMenuDialogPointer"
+registers = ["r29", "r3"]
+
+[[midasm_hook]]
+address = 0x82179D30
+name = "GePcMenuSelect"
+registers = ["r31", "r28", "r30"]
+jump_address_on_true = 0x82179D98
+
+[[midasm_hook]]
+address = 0x82179A4C
+name = "GePcMenuAdjust"
+registers = ["r31"]
+
+[[midasm_hook]]
+address = 0x82179340
+name = "GePcMenuKeepPauseObjectives"
+registers = ["r29", "r9"]
+jump_address_on_true = 0x8217956C
+
+[[midasm_hook]]
+address = 0x8217A9A4
+name = "GePcMenuBack"
+registers = ["r31"]
+jump_address_on_true = 0x8217AB50
+
+[[midasm_hook]]
+address = 0x8223E348
+name = "GeDisableDepthOfField"
+jump_address_on_true = 0x8223E370
+
+[[midasm_hook]]
+address = 0x8223E3AC
+name = "GeDepthOfFieldViewMask"
+registers = ["r8", "r9", "r10"]
+after_instruction = true
+
+[[midasm_hook]]
+address = 0x8223E5E4
+name = "GeDisableMotionBlur"
+jump_address_on_true = 0x8223E6AC
+
 # ─────────────────────────────────────────────────────────────
 # xenia-canary game patches (src/game_patches.cpp)
 # ─────────────────────────────────────────────────────────────
