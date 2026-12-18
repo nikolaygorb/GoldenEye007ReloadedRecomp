@@ -128,6 +128,8 @@ ge_tp_auto_fp_aim = false
 
 ge_fov_scale = 1.0
 
+ge_target_fps = "60"
+
 ge_tp_offset_x = 0.55
 ge_tp_offset_y = 0.2
 ge_tp_offset_z = -3.0
