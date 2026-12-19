@@ -37,6 +37,7 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/mod/aim_assist.cpp
     src/mod/free_look.cpp
     src/physics_timing.cpp
+    src/input_latch_fix.cpp
     src/mouse/mouse_look.cpp
     src/mouse/mouse_look_hook.cpp
     src/settings/catalog.cpp
