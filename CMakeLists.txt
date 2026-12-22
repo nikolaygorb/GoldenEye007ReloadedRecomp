@@ -36,8 +36,6 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/mod/third_person.cpp
     src/mod/aim_assist.cpp
     src/mod/free_look.cpp
-    src/physics_timing.cpp
-    src/input_latch_fix.cpp
     src/mouse/mouse_look.cpp
     src/mouse/mouse_look_hook.cpp
     src/settings/catalog.cpp
@@ -58,6 +56,10 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/render/engine/engine.cpp
     src/render/engine/scene_probe.cpp
     src/render/engine/render_hooks.cpp
+    src/render/engine/fixes/physics_timing.cpp
+    src/render/engine/fixes/input_latch_fix.cpp
+    src/render/engine/fixes/qte_timing_fix.cpp
+    src/render/engine/fixes/stick_corner_fix.cpp
     src/render/native_memory_hook.cpp)
 
 if(WIN32)

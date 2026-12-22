@@ -7,6 +7,16 @@ name = "GePhysicsElapsed"
 registers = ["f31"]
 
 [[midasm_hook]]
+address = 0x822862D8
+name = "GeQteBashPress"
+registers = ["f0"]
+
+[[midasm_hook]]
+address = 0x82286330
+name = "GeQteBashSmoothing"
+registers = ["f0", "f12"]
+
+[[midasm_hook]]
 address = 0x8217BF14
 name = "GePcMenuBuildMain"
 registers = ["r30"]
