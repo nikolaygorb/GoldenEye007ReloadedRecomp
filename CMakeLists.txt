@@ -40,6 +40,18 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     src/mouse/mouse_look_hook.cpp
     src/settings/catalog.cpp
     src/settings/config_rollback.cpp
+    src/settings/compare/compare.cpp
+    src/settings/compare/controls.cpp
+    src/settings/compare/divider.cpp
+    src/settings/compare/frame_settler.cpp
+    src/settings/compare/layout.cpp
+    src/settings/compare/options.cpp
+    src/settings/compare/pad_input.cpp
+    src/settings/compare/picture.cpp
+    src/settings/compare/preview.cpp
+    src/settings/compare/text.cpp
+    src/settings/compare/upscaler_report.cpp
+    src/settings/compare/viewer.cpp
     src/settings/input/capture.cpp
     src/settings/pages.cpp
     src/settings/session.cpp
@@ -52,6 +64,7 @@ set(GOLDENEYE007RELOADEDRECOMP_SOURCES
     ${REXSDK_DIR}/src/launcher/launcher_bindings.cpp
     src/render/aspect_ratio.cpp
     src/render/gpu_wait_hook.cpp
+    src/render/shader_prepare_hooks.cpp
     src/render/post_effects.cpp
     src/render/engine/engine.cpp
     src/render/engine/scene_probe.cpp

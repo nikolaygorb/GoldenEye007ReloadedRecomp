@@ -35,6 +35,7 @@ namespace ge::settings
     bool Enabled(size_t index) const;
     bool Visible(size_t index) const;
     bool Step(size_t index, int direction);
+    bool Select(size_t index, size_t choice);
     bool SetBinding(size_t index, std::string_view value);
     std::span<const Entry> Entries() const { return entries_; }
     const std::string &Message() const { return message_; }

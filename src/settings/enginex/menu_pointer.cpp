@@ -182,13 +182,10 @@ namespace ge::enginex
     constexpr uint32_t kRowAnimation = 4, kRowLabel = 20, kNodeFlags = 32, kNodeVisible = 0x40000080;
     constexpr uint32_t kFirstChild = 56, kLinkedNode = 60, kLinkOwner = 68, kWorldBounds = 304;
     constexpr uint32_t kTextNode = 0x8203E918, kQuadNode = 0x82005CF8;
-    constexpr uint32_t kRenderer = 0x828750F0;
     constexpr uint32_t kViewProjection = 128;
     using Matrix = std::array<float, 16>;
     std::mutex projection_mutex;
     std::optional<Matrix> menu_projection;
-
-    float ReadFloat(const uint8_t *bytes) { return std::bit_cast<float>(ReadWord(bytes)); }
 
     bool Visible(const uint8_t *node) { return (ReadWord(node + kNodeFlags) & kNodeVisible) == kNodeVisible; }
 
@@ -393,11 +390,7 @@ namespace ge::enginex
   {
     if (renderer != kRenderer || !REXCVAR_QUERY(bool, ge_mouse_menu_pointer)) return;
     const auto *data = rex::memory::GuestPtr(base, renderer);
-    // EngineX draws front-end and pause menus from the same camera at (0, 0, -19).
-    // The scene and interface use the renderer's matrix in turn during campaign pause.
-    constexpr Matrix view = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 19, 1};
-    for (size_t i = 0; i < view.size(); ++i)
-      if (!(std::abs(ReadFloat(data + i * 4) - view[i]) < 0.0001f)) return;
+    if (!IsMenuCamera(data)) return;
 
     Matrix projection;
     for (size_t i = 0; i < projection.size(); ++i)

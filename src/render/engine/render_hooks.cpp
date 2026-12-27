@@ -7,6 +7,8 @@
 #include <rex/thread.h>
 
 #include "../../game_cvars.h"
+#include "../../settings/compare/compare.h"
+#include "../../settings/enginex/guest_menu.h"
 #include "../aspect_ratio.h"
 
 REX_EXTERN(__imp__sub_82616530); // Vertex shader wrapper creation (wrapper, source).
@@ -34,6 +36,12 @@ struct ResolveSite
 thread_local ResolveSite resolve_site;
 
 uint32_t Load32(const uint8_t *base, uint32_t address) { return ge::engine::Be32(base + address); }
+
+// The comparison shows the paused world without the menu over it.
+bool HidesMenuDraw(const uint8_t *base)
+{
+  return ge::settings::compare::Active() && ge::enginex::IsMenuCamera(base + ge::enginex::kRenderer);
+}
 
 void PaceFrame()
 {
@@ -79,9 +87,11 @@ REX_HOOK_RAW(sub_82386558)
     scene::OnSelectShader(true, index, ctx.r3.u32);
 }
 
-#define GE_SCENE_DRAW(symbol)                                                                                \
+#define GE_SCENE_DRAW(symbol, hidden)                                                                        \
   REX_HOOK_RAW(symbol)                                                                                       \
   {                                                                                                          \
+    if (hidden)                                                                                              \
+      return;                                                                                                \
     const uint32_t device = ctx.r3.u32;                                                                      \
     const bool active = scene::Active();                                                                     \
     if (active)                                                                                              \
@@ -90,9 +100,10 @@ REX_HOOK_RAW(sub_82386558)
     if (active)                                                                                              \
       scene::AfterDraw(device);                                                                              \
   }
-GE_SCENE_DRAW(sub_826712D8)
-GE_SCENE_DRAW(sub_826716F0)
-GE_SCENE_DRAW(sub_82671290)
+GE_SCENE_DRAW(sub_826712D8, HidesMenuDraw(base))
+GE_SCENE_DRAW(sub_826716F0, HidesMenuDraw(base))
+// Full-screen passes, which can follow the menu while its camera is still set.
+GE_SCENE_DRAW(sub_82671290, false)
 #undef GE_SCENE_DRAW
 
 REX_HOOK_RAW(sub_8260C060)
@@ -120,6 +131,7 @@ REX_HOOK_RAW(sub_8267D888)
   if (scene::Active())
     scene::BeforeSwap(device);
   __imp__sub_8267D888(ctx, base);
+  ge::settings::compare::OnSwap();
   if (scene::Enabled())
     scene::OnSwap(device);
 }

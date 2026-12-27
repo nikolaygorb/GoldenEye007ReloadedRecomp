@@ -1,6 +1,7 @@
 #include "main_menu.h"
 #include "guest_menu.h"
 #include "menu_pointer.h"
+#include "../compare/compare.h"
 #include "../input/capture.h"
 #include "../pages.h"
 
@@ -136,6 +137,7 @@ namespace ge::enginex
     main_root = {};
     pause_root = {};
     settings_owner = 0;
+    settings::compare::Shutdown();
     settings_pages = {};
     settings_rows = std::vector<settings::MenuRow>{};
     confirming_exit = false;
@@ -260,13 +262,14 @@ namespace ge::enginex
     {
       if (settings_owner != address) return false;
       const auto &row = settings_rows[*index];
-      const bool keep_focus = row.command == settings::Command::Value || row.command == settings::Command::Apply;
+      const bool keep_focus = row.command == settings::Command::Value || row.command == settings::Command::Compare ||
+                              row.command == settings::Command::Apply;
       settings_pages.Select(row);
       ShowSettings(menu, *root, keep_focus);
     }
     else if (entry == Entry(Action::Settings))
     {
-      if (settings_pages.Open())
+      if (settings_pages.Open(root == &pause_root))
       {
         settings_owner = address;
         ShowSettings(menu, *root);
@@ -339,6 +342,7 @@ namespace ge::enginex
     const auto *root = FindRoot(address);
     if (!root) return;
     if (settings_pages.UpdateCapture()) { ShowSettings(menu, *root); return; }
+    if (settings_pages.UpdateComparison()) { ShowSettings(menu, *root, true); return; }
     const auto flags = ReadWord(menu + kButtons);
     const auto focus = ReadWord(menu + kFocus);
     if (!(flags & 12) || focus >= settings_rows.size()) return;

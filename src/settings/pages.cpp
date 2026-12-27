@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "compare/compare.h"
 #include "input/capture.h"
 #include "launcher_bindings.h"
 
@@ -35,9 +36,10 @@ namespace ge::settings
     }
   }
 
-  bool Pages::Open()
+  bool Pages::Open(bool paused)
   {
     if (!session_.Begin()) return false;
+    paused_ = paused;
     page_ = Page::Sections;
     return true;
   }
@@ -83,6 +85,8 @@ namespace ge::settings
         rows.push_back({Label(entry), binding ? Command::Binding : Command::Value, Page::Closed,
                         index, session_.Enabled(index)});
       }
+      if (paused_ && page_ == Page::Graphics)
+        rows.push_back({"COMPARE GRAPHICS", Command::Compare, Page::Closed, 0, compare::Available(session_)});
     }
     rows.push_back({"BACK", Command::Back});
     return rows;
@@ -105,6 +109,7 @@ namespace ge::settings
         break;
       }
       case Command::ClearKeys: session_.SetBinding(binding_, ""); page_ = Page::Bindings; break;
+      case Command::Compare: compare::Open(session_); break;
       case Command::Apply: session_.Apply(); break;
       case Command::Back: Back(); break;
       case Command::Discard: page_ = Page::Closed; break;
@@ -135,6 +140,12 @@ namespace ge::settings
     }
     page_ = Page::Bindings;
     return true;
+  }
+
+  bool Pages::UpdateComparison()
+  {
+    const auto selection = compare::Take();
+    return selection && session_.Select(selection->entry, selection->choice);
   }
 
   void Pages::Back()

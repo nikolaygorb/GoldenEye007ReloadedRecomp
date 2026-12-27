@@ -124,6 +124,9 @@ format is described in the SDK's `docs/launcher.md`.
   bindings) and Game pages. **Apply Changes** saves to the config files; rows
   marked **[R]** need a restart. It requires the `native` renderer. The main
   menu also has **Exit Game**.
+- **Compare Graphics**: during a campaign pause, **PC Settings > Graphics >
+  Compare Graphics** splits the paused scene between the current and a proposed
+  setting.
 - **Mouse in menus**: point and left-click in the main and pause menus and
   their submenus, right-click to go back, scroll to move through the list, and
   hold Shift while scrolling to change a value. Turn it off with **Mouse in

@@ -1,11 +1,14 @@
 #pragma once
 
+#include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 
 namespace ge::enginex
 {
+  inline constexpr uint32_t kRenderer = 0x828750F0;
   inline constexpr uint32_t kCampaignPauseUid = 0x64B0012A;
   inline constexpr uint32_t kInfoDialogUid = 0x64B00133;
   inline constexpr uint32_t kFocus = 120;
@@ -33,5 +36,17 @@ namespace ge::enginex
   {
     word = std::byteswap(word);
     std::memcpy(bytes, &word, sizeof(word));
+  }
+
+  inline float ReadFloat(const uint8_t *bytes) { return std::bit_cast<float>(ReadWord(bytes)); }
+
+  // EngineX draws front-end and pause menus from the same camera at (0, 0, -19).
+  // The scene and interface use the renderer's matrix in turn during campaign pause.
+  inline bool IsMenuCamera(const uint8_t *renderer)
+  {
+    constexpr std::array<float, 16> view = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 19, 1};
+    for (size_t i = 0; i < view.size(); ++i)
+      if (!(std::abs(ReadFloat(renderer + i * 4) - view[i]) < 0.0001f)) return false;
+    return true;
   }
 }

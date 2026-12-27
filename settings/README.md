@@ -123,11 +123,26 @@ You can also click action prompts such as **Back** and the buttons in
 confirmation dialogs. Set **Mouse in menus** under Controls to turn this off.
 
 Use **Apply Changes** to save edits to the appropriate TOML. Rows marked
-**[R]** take effect after restarting the game. **Restart Pending** means a
-saved value differs from what this run uses. Command-line and environment
+**[R]** take effect after restarting the game; the others, key bindings
+included, take effect at once. **Restart Pending** means a saved value differs
+from what this run uses. Command-line and environment
 overrides stay in effect and cannot be changed through this menu.
 The frame rate limit also takes effect after a restart, when the guest vblank
 rate is initialized.
+
+### Compare Graphics
+
+Pause a campaign mission and open **PC Settings > Graphics > Compare
+Graphics**. Change a supported setting first to compare its pending value with
+the live one. Texture filtering and the available upscalers can be compared.
+**Upscaler mode** needs an applied upscaler and a render scale above 1x. The
+first start of XeSS on a GPU prepares its shaders and takes longer.
+
+Drag the divider or use Left/Right. Up/Down changes the setting, and Q/E or
+LB/RB the proposed value. **R / X** takes Before, **Enter / A** takes After, and
+**Esc / B / right-click** returns without a change. Use **Apply Changes** to
+save the result. The two pictures are captured a few frames apart, so animated
+effects may differ.
 
 ## Caveat: the in-game Settings overlay writes to `hardware.toml`
 

@@ -92,13 +92,20 @@ namespace ge::settings
   bool Session::Step(size_t index, int direction)
   {
     if (!Enabled(index)) return false;
-    auto &entry = entries_.at(index);
+    const auto &entry = entries_.at(index);
     const auto &choices = entry.row.choices;
     if (choices.empty()) return false;
     const auto current = std::ranges::find_if(choices, [&](const auto &choice) { return SameValue(choice.value, entry.draft); });
     const auto count = int(choices.size());
     const auto next = current == choices.end() ? 0 : (int(current - choices.begin()) + (direction < 0 ? -1 : 1) + count) % count;
-    entry.draft = choices[size_t(next)].value;
+    return Select(index, size_t(next));
+  }
+
+  bool Session::Select(size_t index, size_t choice)
+  {
+    if (!Enabled(index) || choice >= entries_.at(index).row.choices.size()) return false;
+    auto &entry = entries_[index];
+    entry.draft = entry.row.choices[choice].value;
     return true;
   }
 

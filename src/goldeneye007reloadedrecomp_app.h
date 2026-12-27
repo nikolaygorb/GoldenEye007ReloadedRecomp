@@ -19,6 +19,8 @@
 #include "mouse/mouse_look.h"
 #include "mod/third_person.h"
 #include "render/engine/engine.h"
+#include "settings/compare/compare.h"
+#include "settings/compare/text.h"
 #include "settings/enginex/main_menu.h"
 #include "utils.h"
 
@@ -81,9 +83,15 @@ public:
     ge::engine::Initialize();
   }
 
+  void OnConfigureFonts(ImFontAtlas *atlas) override
+  {
+    ge::settings::compare::AddFonts(atlas);
+  }
+
   void OnCreateDialogs(rex::ui::ImGuiDrawer *drawer) override
   {
     ge::fov::Init(drawer);
+    ge::settings::compare::Init(drawer, immediate_drawer(), [this] { return HasInteractiveOverlay(); });
     ge::third_person::Init(window(), [this] { return HasInteractiveOverlay(); });
     // Window exists from this point on. Native mouse look (ge_mouse_look) only
     // takes the mouse over while the look hooks in src/mouse/mouse_look_hook.cpp
@@ -91,7 +99,7 @@ public:
     // Settings, console, achievements) is open the pointer is handed back so
     // the overlay gets the mouse instead of the game.
     ge::mouse::MouseLook::Get().Attach(window(), drawer, [this]
-                                       { return HasInteractiveOverlay(); });
+                                       { return HasInteractiveOverlay() || ge::settings::compare::Active(); });
   }
 
   bool HasAppOverlay() const override

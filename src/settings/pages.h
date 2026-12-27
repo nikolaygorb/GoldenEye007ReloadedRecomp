@@ -5,7 +5,7 @@
 namespace ge::settings
 {
   enum class Page { Closed, Sections, Display, Graphics, Controls, Game, Bindings, BindingEdit, Capture, Discard };
-  enum class Command { Open, Value, Binding, ReplaceKey, AddKey, ClearKeys, Apply, Back, Discard, Continue, Info };
+  enum class Command { Open, Value, Binding, ReplaceKey, AddKey, ClearKeys, Compare, Apply, Back, Discard, Continue, Info };
 
   struct MenuRow
   {
@@ -19,12 +19,13 @@ namespace ge::settings
   class Pages
   {
   public:
-    bool Open();
+    bool Open(bool paused);
     bool Active() const { return page_ != Page::Closed; }
     std::vector<MenuRow> Rows() const;
     void Select(const MenuRow &row);
     bool Adjust(const MenuRow &row, int direction);
     bool UpdateCapture();
+    bool UpdateComparison();
     void Back();
 
   private:
@@ -32,5 +33,6 @@ namespace ge::settings
     Page page_ = Page::Closed;
     size_t binding_ = 0;
     bool append_key_ = false;
+    bool paused_ = false;
   };
 }
