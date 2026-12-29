@@ -1,0 +1,37 @@
+# Where GoldenEye 007: Reloaded keeps its button icons, for the SDK's button_icons setting
+# (docs/texture-replacement.md of the SDK, "Button icons"). key: the hash of the game's texture;
+# rect: x, y, width, height of an icon in it. No pictures here: the SDK draws them.
+
+sheet = [
+  # The font of the buttons in texts: U+FD00 to FD13, FD1B to FD22.
+  { key = "2ca1f4f2f25eb181", size = [512, 512], format = 20, cells = [
+    { button = "lstick", rect = [2, 12, 42, 42] },
+    { button = "lstick_press", rect = [46, 12, 42, 42] },
+    { button = "rstick", rect = [90, 12, 42, 42] },
+    { button = "rstick_press", rect = [134, 12, 42, 42] },
+    { button = "a", rect = [178, 12, 42, 42] },
+    { button = "b", rect = [222, 12, 42, 42] },
+    { button = "x", rect = [266, 12, 42, 42] },
+    { button = "y", rect = [310, 12, 42, 42] },
+    { button = "dpad_y", rect = [354, 12, 42, 42] },
+    { button = "dpad_x", rect = [398, 12, 42, 42] },
+    { button = "dpad_up", rect = [442, 12, 42, 42] },
+    { button = "dpad_down", rect = [2, 76, 42, 42] },
+    { button = "dpad_left", rect = [46, 76, 42, 42] },
+    { button = "dpad_right", rect = [90, 76, 42, 42] },
+    { button = "back", rect = [134, 76, 42, 42] },
+    { button = "start", rect = [178, 76, 42, 42] },
+    { button = "left_shoulder", rect = [222, 76, 42, 42] },
+    { button = "left_trigger", rect = [266, 76, 42, 42] },
+    { button = "right_shoulder", rect = [310, 76, 42, 42] },
+    { button = "right_trigger", rect = [354, 76, 42, 42] },
+    { button = "lstick_up", rect = [398, 76, 42, 42] },
+    { button = "lstick_down", rect = [442, 76, 42, 42] },
+    { button = "lstick_left", rect = [2, 140, 42, 42] },
+    { button = "lstick_right", rect = [46, 140, 42, 42] },
+    { button = "rstick_up", rect = [90, 140, 42, 42] },
+    { button = "rstick_down", rect = [134, 140, 42, 42] },
+    { button = "rstick_left", rect = [178, 140, 42, 42] },
+    { button = "rstick_right", rect = [222, 140, 42, 42] },
+  ] },
+]

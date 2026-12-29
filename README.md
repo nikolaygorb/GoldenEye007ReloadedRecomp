@@ -131,6 +131,7 @@ format is described in the SDK's `docs/launcher.md`.
   their submenus, right-click to go back, scroll to move through the list, and
   hold Shift while scrolling to change a value. Turn it off with **Mouse in
   menus** under Controls.
+- **Xbox / PlayStation / Keyboard+Mouse hints**: the original key-press prompts have been replaced by an automatic detection mode.
 
 Details are in [`settings/README.md`](settings/README.md#pc-settings-in-the-game).
 
